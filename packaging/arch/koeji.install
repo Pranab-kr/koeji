@@ -2,11 +2,12 @@ post_install() {
     cat <<'EOF'
 ==> Koeji installed: /usr/bin/koeji, /usr/bin/koeji-daemon, /usr/bin/koeji-ui
 ==> Quick start:
-    1. Set your Groq API key:
+    For local setup see /usr/share/doc/koeji/RELEASE.md
+    1. For cloud transcription set your Groq API key:
        koeji-daemon --set-key
     2. Start the daemon in your graphical session:
        systemctl --user enable --now koeji-daemon
-       (or run: koeji-daemon --clean)
+       (or run: koeji-daemon)
     3. Bind 'koeji toggle' in Hyprland or KDE System Settings.
        See /usr/share/doc/koeji/LINUX.md for Hyprland and KDE X11 examples.
 EOF

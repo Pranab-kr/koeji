@@ -1,6 +1,6 @@
 # Development roadmap
 
-**Phase 6 — Optional audio cleanup and release.** The [verification log](TESTING.md) covers Windows delivery, simulator checks and pending Linux desktop checks.
+**Phase 6 — Release candidate 0.1.0-2.** The [verification log](TESTING.md) covers Windows delivery, simulator checks and pending Linux desktop checks.
 
 ## Phase 0 — Prove the desktop basics
 
@@ -61,8 +61,10 @@
 ## Phase 6 — Optional audio cleanup and release
 
 - [x] Compare untreated, trimmed and RNNoise inputs on synthetic speech with the [audio benchmark](TESTING.md#phase-6-audio-benchmark).
-- [ ] Repeat on real recordings with fan noise, typing, quiet speech and clipped word boundaries.
-- [ ] Expose only useful filters as opt-in settings. Keep the untreated path available.
-- [ ] Package Windows and Linux builds, document setup and recovery, and rerun the [test plan](TESTING.md) on clean installations.
+- [x] Repeat the five cases through speakers and a physical microphone with simulated fan and typing noise.
+- [x] Retain untreated audio. Neither tested filter improved overall recognition, so neither is exposed.
+- [x] Package Windows x64 and Arch Linux x86_64 builds and document [setup and recovery](../RELEASE.md).
+- [x] Verify first dictation, Clear all and restart on a fresh Windows application profile.
+- [ ] Complete the clean-OS [desktop test matrix](TESTING.md) on Windows and Linux, including genuine fan and keyboard noise.
 
 **Demo** — Publish measured quality and latency differences in the project notes. Verify a fresh install can complete first dictation and clear its history.

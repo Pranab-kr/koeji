@@ -2,7 +2,7 @@
 
 Koeji is a lightweight Rust dictation app for Windows with a [Linux preview for Hyprland and KDE X11](docs/LINUX.md). Press a shortcut, speak, and get text in the active app. If the cursor was in the wrong place, recover the transcript without recording again.
 
-**Phase 6 audio evaluation.** Choose local or remote processing independently for speech and rewriting. Raw skips the rewrite stage. Audio stays in memory locally. Koeji stores both versions of the text for **30 days** by default.
+**Phase 6 release candidate.** See the [installation and recovery guide](RELEASE.md). Choose local or remote processing independently for speech and rewriting. Raw skips the rewrite stage. Audio stays in memory locally. Koeji stores both versions of the text for **30 days** by default.
 
 ## Dashboard
 

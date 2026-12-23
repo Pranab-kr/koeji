@@ -12,9 +12,10 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--model", choices=["whisper", "parakeet"], default="parakeet")
 parser.add_argument("--rewriter", choices=["qwen", "openwhispr", "speakoflow"], default="openwhispr")
 parser.add_argument("--speak", action="store_true", help="play the test sentence over speakers")
+parser.add_argument("--bin-dir", type=Path, help="Use an extracted release directory")
 args = parser.parse_args()
 windows = os.name == "nt"
-binary = Path(__file__).resolve().parents[1] / "target" / "debug"
+binary = args.bin_dir.resolve() if args.bin_dir else Path(__file__).resolve().parents[1] / "target" / "debug"
 suffix = ".exe" if windows else ""
 phrase = "Please schedule a meeting for Wednesday at ten in the morning."
 flags = sp.CREATE_NO_WINDOW if windows else 0

@@ -24,6 +24,14 @@ jobs:
           useradd -m builder
           chown -R builder:builder "$PWD"
           su - builder -c "cd '$PWD/packaging/arch' && KOEJI_SRC='$PWD' makepkg -f --noconfirm"
+      - name: Verify installed package in a fresh user session
+        run: |
+          pacman -S --noconfirm --needed python tk xorg-server-xvfb xorg-xauth openbox xdotool xclip xorg-xprop vulkan-swrast ttf-dejavu
+          pacman -U --noconfirm packaging/arch/*.pkg.tar.zst
+          pacman -Qkk koeji
+          useradd -m tester
+          install -Dm644 scripts/x11-smoke.py /home/tester/x11-smoke.py
+          su - tester -c 'koeji-daemon --help && CI=true KOEJI_BIN_DIR=/usr/bin xvfb-run -a python x11-smoke.py'
       - uses: actions/upload-artifact@v4
         with:
           name: koeji-arch-x86_64

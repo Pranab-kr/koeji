@@ -12,7 +12,7 @@ from pathlib import Path
 
 PKGNAME = "koeji"
 PKGVER = "0.1.0"
-PKGREL = "1"
+PKGREL = "2"
 ARCH = "x86_64"
 PKGDESC = "Lightweight Rust desktop voice dictation daemon, CLI and GPUI dashboard"
 URL = "https://github.com/koeji/koeji"
@@ -32,6 +32,8 @@ DEPENDS = [
 ]
 
 OPTDEPENDS = [
+    "uv: optional local model setup",
+    "python: optional local model setup",
     "wl-clipboard: clipboard support on Wayland (Hyprland)",
     "wtype: Wayland virtual keyboard paste fallback",
     "xdotool: active window detection and paste shortcuts on X11 (KDE Plasma)",
@@ -115,6 +117,9 @@ def main() -> int:
         ("usr/share/doc/koeji/LINUX.md", read_lf(repo / "docs" / "LINUX.md"), 0o644),
         ("usr/share/doc/koeji/README.md", read_lf(repo / "README.md"), 0o644),
     ]
+
+    for name in ("RELEASE.md", "docs/LINUX.md", "docs/TESTING.md", "docs/rules.example.json", "scripts/setup-local.py", "scripts/local-smoke.py"):
+        payload_files.append((f"usr/share/doc/koeji/{name}", read_lf(repo / name), 0o644))
 
     install_script = read_lf(arch_dir / "koeji.install")
     installed_size = sum(len(data) for _, data, _ in payload_files)

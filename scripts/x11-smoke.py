@@ -10,7 +10,7 @@ if os.getenv("CI") != "true" or not os.getenv("XVFB_AUTHORITY", os.getenv("XAUTH
 
 import tkinter as tk
 
-bin_dir = Path("target/debug").resolve()
+bin_dir = Path(os.getenv("KOEJI_BIN_DIR", "target/debug")).resolve()
 
 
 def cli(command):

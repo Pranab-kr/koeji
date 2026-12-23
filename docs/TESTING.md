@@ -146,3 +146,25 @@ Windows trial on the i5-11400H used System.Speech with the sentence above (speak
 | RNNoise | 13 | 14/15 | 415.64 ms |
 
 Times are medians of three filter calls per case, then the median across 15 cases. They include Python wrapper overhead and exclude model loading and recognition. Word edits ignore punctuation and case. RNNoise improved one quiet sample but degraded two others. Trimming introduced an error on a clean sample. Keep both experimental until a broader physical recording trial demonstrates a benefit. These synthetic conditions do not establish performance on real microphones.
+
+### Phase 6 microphone and package verification
+
+For an acoustic trial, run the same benchmark with explicit speaker and microphone access. This plays five variations and captures one microphone input per variation. Each treatment uses the same captured samples. No captured WAVs are saved.
+
+```powershell
+uv run --with sounddevice==0.5.6 --script scripts/bench-audio.py target/test.wav "Please schedule a meeting for Wednesday at 10 in the morning." --acoustic
+```
+
+Two System.Speech sentences (the meeting and blue folder examples above) played through Realtek speakers into a Realtek microphone array. The fan and typing sounds were generated proxies. The input includes playback latency and a tail. Tight edges describe the source before playback. These ten short recordings are a regression check of this implementation on one machine. The first run overlapped a release build, so timings are indicative.
+
+| Treatment | Word errors / 115 words | Both edge words correct | Median filter time |
+| --- | ---: | ---: | ---: |
+| Untreated | 11 | 9/10 | 0 ms |
+| Edge trim | 15 | 8/10 | 0.91 ms |
+| RNNoise | 78 | 2/10 | 520 ms |
+
+RNNoise damaged several microphone samples and trimming hurt quiet speech. Neither is enabled or offered as a production option. Retest with real keyboards, physical fans and other devices before reconsidering.
+
+Windows x64 release candidate 0.1.0-2 was extracted to a separate folder. A fresh virtual environment used checksum-verified cached weights and an empty application data directory. Parakeet and OpenWhispr completed a live microphone-to-editor cycle after a cancelled recording. After restarting the packaged daemon, Settings / Clear all history / Confirm removed the row. The database contained zero transcripts and the clear counter was one. Another restart returned Idle and Copy last reported no previous transcript. This was a fresh application profile on the development host, not a clean operating system.
+
+The Arch package was cross-compiled against an Arch sysroot. Its ELF architecture, interpreter and dynamic dependencies were inspected. The Arch workflow installs the package and exercises simulated X11 delivery under Xvfb with a new account. That workflow and real Linux desktop tests have not run here. The Windows ZIP is unsigned. See [release instructions](../RELEASE.md).

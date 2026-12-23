@@ -1,7 +1,7 @@
 # Maintainer: Koeji contributors
 pkgname=koeji
 pkgver=0.1.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Lightweight Rust desktop voice dictation daemon, CLI and GPUI dashboard"
 arch=('x86_64')
 url="https://github.com/koeji/koeji"
@@ -21,6 +21,8 @@ depends=(
 )
 makedepends=('cargo' 'pkgconf')
 optdepends=(
+    'python: optional local model setup'
+    'uv: optional local model setup'
     'wl-clipboard: clipboard support on Wayland (Hyprland)'
     'wtype: Wayland virtual keyboard paste fallback'
     'xdotool: active window detection and paste shortcuts on X11 (KDE Plasma)'
@@ -56,7 +58,11 @@ check() {
 }
 
 package() {
+    local file
     local root="${KOEJI_SRC:-$startdir/../..}"
+    for file in RELEASE.md docs/LINUX.md docs/TESTING.md docs/rules.example.json scripts/setup-local.py scripts/local-smoke.py; do
+        install -Dm644 "$root/$file" "$pkgdir/usr/share/doc/koeji/$file"
+    done
     install -Dm755 "$srcdir/target/release/koeji" "$pkgdir/usr/bin/koeji"
     install -Dm755 "$srcdir/target/release/koeji-daemon" "$pkgdir/usr/bin/koeji-daemon"
     install -Dm755 "$srcdir/target/release/koeji-ui" "$pkgdir/usr/bin/koeji-ui"

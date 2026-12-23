@@ -49,6 +49,18 @@ def cases(x):
     yield "tight edges", x[voiced[0]:voiced[-1]+1]
 
 
+def acoustic(x):
+    """Exercise speakers and microphone only when explicitly requested."""
+    import sounddevice as sd
+
+    # Keep a tail for device latency and flush the playback buffer.
+    playback = np.pad(x, (RATE // 4, RATE // 2))
+    recorded = sd.playrec(playback, RATE, channels=1, dtype="float32", blocking=True)
+    if sd.get_status() or not np.any(recorded):
+        raise RuntimeError("Audio overrun, underrun or no microphone signal")
+    return recorded[:, 0].copy()
+
+
 def trim(x):
     frames = np.pad(x, (0, -len(x) % FRAME)).reshape(-1, FRAME)
     active = np.flatnonzero(np.mean(frames**2, axis=1) > 1e-5)
@@ -82,6 +94,8 @@ def errors(ref, hyp):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--acoustic", action="store_true",
+                        help="Play each case and record the default microphone in memory")
     parser.add_argument("wav", type=Path)
     parser.add_argument("reference", help="Expected words using the recognizer's number format")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1]/"local")
@@ -95,6 +109,8 @@ def main():
     print("Case,Filter,Seconds,Median filter ms,Word errors,Reference words,First/last correct")
     for name, samples in cases(load(args.wav)):
         samples = np.clip(samples, -1, 1).astype(np.float32)
+        if args.acoustic:
+            samples = acoustic(samples)
         for method, process in [("raw", lambda a: a), ("trim", trim), ("rnnoise", denoise)]:
             timings = []
             for _ in range(3):

@@ -7,7 +7,7 @@ Run the daemon inside your graphical login session. It uses CPAL through ALSA, a
 Install the prebuilt package directly with `pacman`:
 
 ```sh
-sudo pacman -U dist/koeji-0.1.0-1-x86_64.pkg.tar.zst
+sudo pacman -U dist/koeji-0.1.0-2-x86_64.pkg.tar.zst
 ```
 
 Or build natively from source using the included [PKGBUILD](../packaging/arch/PKGBUILD):
