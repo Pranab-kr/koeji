@@ -2,7 +2,7 @@
 
 Koeji is a lightweight Rust dictation app for Windows with a [Linux preview for Hyprland and KDE X11](docs/LINUX.md). Press a shortcut, speak, and get text in the active app. If the cursor was in the wrong place, recover the transcript without recording again.
 
-**Phase 3 — Desktop preview.** Raw sends the recording to Groq for transcription. Clean additionally sends the text to Groq for punctuation, filler removal and self-corrections. Audio stays in memory locally. Koeji stores both versions of the text for **30 days** by default.
+**Phase 4 — Snippets and rewrite profiles in progress.** Raw sends the recording to Groq for transcription. Clean additionally sends the text to Groq for punctuation, filler removal and self-corrections. Audio stays in memory locally. Koeji stores both versions of the text for **30 days** by default.
 
 ## Dashboard
 
@@ -61,3 +61,15 @@ The CLI also accepts `start`, `stop`, `copy-last` and `retry`. Only use Retry wi
 - [Test plan](docs/TESTING.md) covers failure recovery, platform checks and memory measurements.
 
 The Linux preview has passed a cross-target compile check. See [Linux setup](docs/LINUX.md) for dependencies, desktop shortcuts and remaining limitations.
+
+## Snippets and dictionary rules
+
+Edit a copy of [the example](docs/rules.example.json). Preview works offline and leaves settings unchanged.
+
+```sh
+koeji rules preview docs/rules.example.json "co jee, my sign off"
+koeji rules show
+koeji rules import docs/rules.example.json
+```
+
+Import replaces all rules for the next recording. Import an empty array (`[]`) to clear them. Triggers ignore case and repeated spaces. The longest whole phrase wins at each position. Replacements run once. Raw applies both types locally. Clean sends dictionary corrections to Groq and substitutes placeholders for literal snippets. If placeholder validation fails, Koeji uses the expanded text before cleanup. History keeps the original transcript separately.

@@ -4,6 +4,7 @@ use crate::{
     pipe, platform,
 };
 use koeji_core::history::{History, Transcript, now};
+use koeji_core::rules::{self, Expansion, Rules};
 
 use koeji_core::{Command, SAMPLE, Session, Snapshot, State};
 use std::{
@@ -62,6 +63,7 @@ pub enum Event {
 }
 #[derive(Default)]
 struct App {
+    rules: Rules,
     db: Option<History>,
     started: Option<Instant>,
     duration: i64,
@@ -130,6 +132,17 @@ impl App {
             return Ok(());
         };
         self.id = id;
+        self.rules = self
+            .db
+            .as_ref()
+            .map(|db| db.get(rules::KEY))
+            .transpose()
+            .map_err(|_| State::Failed)?
+            .flatten()
+            .map(|json| Rules::parse(&json))
+            .transpose()
+            .map_err(|_| State::Failed)?
+            .unwrap_or_default();
         #[cfg(windows)]
         {
             self.dest = platform::capture_target();
@@ -160,7 +173,8 @@ impl App {
             .take()
             .map_or(0, |t| t.elapsed().as_millis() as i64);
         if opt.simulated {
-            self.session.complete(id, SAMPLE.into(), false);
+            self.session
+                .complete(id, self.rules.expand(SAMPLE).text, false);
             self.save(opt, SAMPLE, false);
             return Ok(());
         }
@@ -169,11 +183,12 @@ impl App {
         let api = Groq::new(groq::key()?)?;
         let model = opt.model.clone();
         let clean = opt.clean.then(|| opt.clean_model.clone());
+        let rules = std::mem::take(&mut self.rules);
         self.session.state = State::Transcribing;
         self.job = Some(tokio::spawn(async move {
             let result = async {
                 let raw = api.transcribe(wav, &model).await?;
-                let (text, failed) = rewrite(raw.clone(), clean, async |text, model| {
+                let (text, failed) = rewrite(rules.expand(&raw), clean, async |text, model| {
                     let _ = tx.send(Event::Cleaning(id));
                     api.clean(text, model).await
                 })
@@ -235,22 +250,25 @@ impl App {
 }
 
 async fn rewrite(
-    raw: String,
+    expansion: Expansion,
     model: Option<String>,
     clean: impl AsyncFnOnce(&str, &str) -> Result<String, State>,
 ) -> (String, bool) {
     let Some(model) = model else {
-        return (raw, false);
+        return (expansion.text, false);
     };
-    match clean(&raw, &model).await {
-        Ok(text) if !text.trim().is_empty() => (text, false),
-        _ => (raw, true),
+    match clean(&expansion.masked, &model).await {
+        Ok(text) if !text.trim().is_empty() => match expansion.restore(&text) {
+            Some(output) => (output, false),
+            None => (expansion.text, true),
+        },
+        _ => (expansion.text, true),
     }
 }
 
 #[tokio::test(flavor = "current_thread")]
 async fn raw_skips_cleanup_and_failed_clean_preserves_text() {
-    let raw = rewrite("original".into(), None, async |_, _| {
+    let raw = rewrite(Rules::default().expand("original"), None, async |_, _| {
         panic!("unexpected provider call")
     })
     .await;
@@ -261,12 +279,34 @@ async fn raw_skips_cleanup_and_failed_clean_preserves_text() {
         Ok(String::new()),
     ] {
         let fallback = rewrite(
-            "original".into(),
+            Rules::default().expand("original"),
             Some("model".into()),
             async move |_, _| result,
         )
         .await;
         assert_eq!(fallback, ("original".into(), true));
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn clean_protects_snippets_and_falls_back_to_expansion() {
+    let rules =
+        Rules::parse(r#"[{"kind":"snippet","trigger":"signature","replacement":"Regards,\nSam"}]"#)
+            .unwrap();
+    for (answer, expected, failed) in [
+        ("Hi! [[KOEJI_0]]", "Hi! Regards,\nSam", false),
+        ("Hi!", "hi Regards,\nSam", true),
+    ] {
+        let result = rewrite(
+            rules.expand("hi signature"),
+            Some("model".into()),
+            async |input, _| {
+                assert_eq!(input, "hi [[KOEJI_0]]");
+                Ok(answer.to_owned())
+            },
+        )
+        .await;
+        assert_eq!(result, (expected.to_owned(), failed));
     }
 }
 

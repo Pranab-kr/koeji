@@ -3016,6 +3016,9 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "rusqlite",
+ "serde",
+ "serde_json",
+ "unicode-segmentation",
  "windows-sys 0.61.2",
 ]
 
