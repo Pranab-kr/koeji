@@ -185,6 +185,7 @@ impl Dashboard {
         .child(hint(match stage.provider{
             Provider::Local if audio && stage.model==profile::PARAKEET=>"On device · Parakeet TDT v3 · 672 MB · setup-local.py parakeet",
             Provider::Local if audio=>"On device · Whisper Base · 148 MB · setup-local.py whisper",
+            Provider::Local if stage.model==profile::OPENWHISPR=>"English cleanup and list formatting. Uses Koeji's Clean instructions.",
             Provider::Local if stage.specialist()=>"English cleanup only. Uses the model's fixed instructions.",
             Provider::Local=>"Qwen 3.5 0.8B supports editable prompts and all rewrite modes.",
             Provider::Compatible=>"Sends data to the configured server.",

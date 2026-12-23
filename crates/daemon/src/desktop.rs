@@ -222,15 +222,16 @@ impl App {
                 } else {
                     Api::new(&audio, true)?.transcribe(wav).await?
                 };
-                let (text, failed) = rewrite(rules.expand(&raw), clean, async |text, prompt| {
-                    let _ = tx.send(Event::Cleaning(id));
-                    if stage.provider == Provider::Local {
-                        crate::local::rewrite(&stage, text, prompt, mode).await
-                    } else {
-                        Api::new(&stage, false)?.clean(text, prompt).await
-                    }
-                })
-                .await;
+                let (text, failed) =
+                    rewrite(rules.expand(&raw), clean, mode, async |text, prompt| {
+                        let _ = tx.send(Event::Cleaning(id));
+                        if stage.provider == Provider::Local {
+                            crate::local::rewrite(&stage, text, prompt, mode).await
+                        } else {
+                            Api::new(&stage, false)?.clean(text, prompt).await
+                        }
+                    })
+                    .await;
                 Ok((raw, text, failed))
             }
             .await;
@@ -290,25 +291,36 @@ impl App {
 async fn rewrite(
     expansion: Expansion,
     prompt: Option<String>,
+    mode: Mode,
     clean: impl AsyncFnOnce(&str, &str) -> Result<String, State>,
 ) -> (String, bool) {
     let Some(prompt) = prompt else {
         return (expansion.text, false);
     };
     match clean(&expansion.masked, &prompt).await {
-        Ok(text) if !text.trim().is_empty() => match expansion.restore(&text) {
-            Some(output) => (output, false),
-            None => (expansion.text, true),
-        },
+        Ok(text) if !text.trim().is_empty() => {
+            let formatted = if matches!(mode, Mode::Clean | Mode::Structured) {
+                koeji_core::format::structure_lists(&text)
+            } else {
+                text
+            };
+            match expansion.restore(&formatted) {
+                Some(output) => (output, false),
+                None => (expansion.text, true),
+            }
+        }
         _ => (expansion.text, true),
     }
 }
 
 #[tokio::test(flavor = "current_thread")]
 async fn raw_skips_cleanup_and_failed_clean_preserves_text() {
-    let raw = rewrite(Rules::default().expand("original"), None, async |_, _| {
-        panic!("unexpected provider call")
-    })
+    let raw = rewrite(
+        Rules::default().expand("original"),
+        None,
+        Mode::Raw,
+        async |_, _| panic!("unexpected provider call"),
+    )
     .await;
     assert_eq!(raw, ("original".into(), false));
     for result in [
@@ -319,6 +331,7 @@ async fn raw_skips_cleanup_and_failed_clean_preserves_text() {
         let fallback = rewrite(
             Rules::default().expand("original"),
             Some("model".into()),
+            Mode::Clean,
             async move |_, _| result,
         )
         .await;
@@ -338,6 +351,7 @@ async fn clean_protects_snippets_and_falls_back_to_expansion() {
         let result = rewrite(
             rules.expand("hi signature"),
             Some("model".into()),
+            Mode::Clean,
             async |input, _| {
                 assert_eq!(input, "hi [[KOEJI_0]]");
                 Ok(answer.to_owned())
@@ -498,7 +512,7 @@ pub async fn run(mut opt: Options, db: Option<History>) -> Result<(), Box<dyn st
             _ => {}
         }
         if matches!(app.session.state, State::Sent | State::Copied) {
-            dismiss_at.get_or_insert_with(|| Instant::now() + Duration::from_secs(5));
+            dismiss_at.get_or_insert_with(|| Instant::now() + Duration::from_millis(1500));
         } else {
             dismiss_at = None;
         }

@@ -15,7 +15,7 @@ PKGVER = "0.1.0"
 PKGREL = "2"
 ARCH = "x86_64"
 PKGDESC = "Lightweight Rust desktop voice dictation daemon, CLI and GPUI dashboard"
-URL = "https://github.com/koeji/koeji"
+URL = "https://github.com/Pranab-kr/koeji"
 
 DEPENDS = [
     "alsa-lib",

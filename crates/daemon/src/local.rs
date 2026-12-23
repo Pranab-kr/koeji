@@ -97,6 +97,11 @@ fn qualifiers(text: &str) -> impl Iterator<Item = String> + '_ {
 }
 
 pub async fn rewrite(stage: &Stage, text: &str, prompt: &str, mode: Mode) -> Result<String, State> {
+    let prompt = if stage.model == koeji_core::profile::OPENWHISPR {
+        koeji_core::profile::CLEAN
+    } else {
+        prompt
+    };
     let instruction = if mode == Mode::Clean
         && prompt == koeji_core::profile::CLEAN
         && !text.contains("[[KOEJI_")

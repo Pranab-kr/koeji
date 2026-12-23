@@ -228,6 +228,7 @@ mod tests {
         assert!(!s.complete(new, "duplicate".into(), false));
     }
 }
+pub mod format;
 pub mod history;
 pub mod profile;
 pub mod rules;

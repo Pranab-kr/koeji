@@ -1,6 +1,6 @@
-# Koeji 0.1.0-2 release candidate
+# Koeji 0.1.0-beta.1 release
 
-Use a writable user directory. Packages contain the daemon, dashboard, CLI and setup helpers. No model weights, recordings, history or credentials are bundled. The local commands below require Python 3, uv and internet access for the initial model installation. The default for local Clean is OpenWhispr. Audio filters are off.
+Use a writable user directory. Packages contain the daemon, dashboard, CLI and setup helpers. No model weights, recordings, history or credentials are bundled. The local commands below require Python 3, uv and internet access for the initial model installation. The default for local Clean is OpenWhispr with automatic spoken-list formatting. Audio filters are off.
 
 ## Windows x64
 

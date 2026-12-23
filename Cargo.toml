@@ -4,7 +4,7 @@ resolver = "3"
 
 [workspace.dependencies]
 koeji-core = { path = "crates/core" }
-windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging","Win32_UI_Input_KeyboardAndMouse","Win32_System_Threading","Win32_UI_Shell","Win32_Security","Win32_System_Memory","Win32_System_DataExchange","Win32_System_Pipes","Win32_System_IO","Win32_Storage_FileSystem","Win32_Security_Authorization","Win32_Graphics_Gdi"] }
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging","Win32_UI_Input_KeyboardAndMouse","Win32_System_Threading","Win32_UI_Shell","Win32_Security","Win32_System_Memory","Win32_System_DataExchange","Win32_System_Pipes","Win32_System_IO","Win32_Storage_FileSystem","Win32_Security_Authorization","Win32_Graphics_Gdi","Win32_Graphics_Dwm","Win32_System_LibraryLoader"] }
 
 [profile.dev]
 debug = 0
