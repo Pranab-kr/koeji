@@ -1,0 +1,25 @@
+[package]
+name = "koeji-daemon"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+koeji-core.workspace = true
+cpal = "0.16"
+rpassword = "7"
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "net", "time", "io-util", "sync", "macros"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+windows = {version="0.62",features=["Win32_System_Com","Win32_UI_Accessibility"]}
+keyring = { version = "3.6", features = ["windows-native"] }
+clipboard-win = "5.5"
+reqwest = { version = "0.12", default-features=false,features=["native-tls"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+reqwest = {version="0.12",default-features=false,features=["rustls-tls"]}
+keyring = { version = "3.6", features = ["linux-native"] }
+libc = "0.2"

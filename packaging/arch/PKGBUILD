@@ -1,0 +1,69 @@
+# Maintainer: Koeji contributors
+pkgname=koeji
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Lightweight Rust desktop voice dictation daemon, CLI and GPUI dashboard"
+arch=('x86_64')
+url="https://github.com/koeji/koeji"
+license=('MIT')
+depends=(
+    'alsa-lib'
+    'fontconfig'
+    'freetype2'
+    'gcc-libs'
+    'glibc'
+    'libx11'
+    'libxcb'
+    'libxkbcommon'
+    'libxkbcommon-x11'
+    'vulkan-icd-loader'
+    'wayland'
+)
+makedepends=('cargo' 'pkgconf')
+optdepends=(
+    'wl-clipboard: clipboard support on Wayland (Hyprland)'
+    'wtype: Wayland virtual keyboard paste fallback'
+    'xdotool: active window detection and paste shortcuts on X11 (KDE Plasma)'
+    'xclip: clipboard support on X11 (KDE Plasma)'
+    'xsel: alternative X11 clipboard backend'
+    'xorg-xprop: WM_CLASS terminal detection on X11'
+    'dotool: optional uinput paste fallback'
+    'ydotool: optional uinput daemon paste fallback'
+)
+install=koeji.install
+
+prepare() {
+    local root="${KOEJI_SRC:-$startdir/../..}"
+    cd "$root"
+    export RUSTUP_TOOLCHAIN=stable
+    cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+    local root="${KOEJI_SRC:-$startdir/../..}"
+    cd "$root"
+    export RUSTUP_TOOLCHAIN=stable
+    export CARGO_TARGET_DIR="$srcdir/target"
+    cargo build --frozen --release --workspace
+}
+
+check() {
+    local root="${KOEJI_SRC:-$startdir/../..}"
+    cd "$root"
+    export RUSTUP_TOOLCHAIN=stable
+    export CARGO_TARGET_DIR="$srcdir/target"
+    cargo test --frozen --workspace
+}
+
+package() {
+    local root="${KOEJI_SRC:-$startdir/../..}"
+    install -Dm755 "$srcdir/target/release/koeji" "$pkgdir/usr/bin/koeji"
+    install -Dm755 "$srcdir/target/release/koeji-daemon" "$pkgdir/usr/bin/koeji-daemon"
+    install -Dm755 "$srcdir/target/release/koeji-ui" "$pkgdir/usr/bin/koeji-ui"
+    install -Dm644 "$root/packaging/arch/koeji-daemon.service" \
+        "$pkgdir/usr/lib/systemd/user/koeji-daemon.service"
+    install -Dm644 "$root/packaging/arch/koeji.desktop" \
+        "$pkgdir/usr/share/applications/koeji.desktop"
+    install -Dm644 "$root/docs/LINUX.md" "$pkgdir/usr/share/doc/koeji/LINUX.md"
+    install -Dm644 "$root/README.md" "$pkgdir/usr/share/doc/koeji/README.md"
+}

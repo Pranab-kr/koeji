@@ -1,0 +1,30 @@
+name: Arch Linux Package
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+permissions:
+  contents: read
+jobs:
+  build-arch-pkg:
+    runs-on: ubuntu-24.04
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Install build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git rustup pkgconf \
+            alsa-lib fontconfig freetype2 libxkbcommon libxkbcommon-x11 \
+            libxcb libx11 wayland vulkan-icd-loader
+          rustup default stable
+      - uses: actions/checkout@v4
+      - name: Build Arch package with makepkg
+        run: |
+          useradd -m builder
+          chown -R builder:builder "$PWD"
+          su - builder -c "cd '$PWD/packaging/arch' && KOEJI_SRC='$PWD' makepkg -f --noconfirm"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: koeji-arch-x86_64
+          path: packaging/arch/*.pkg.tar.zst

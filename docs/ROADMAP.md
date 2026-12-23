@@ -1,38 +1,40 @@
 # Development roadmap
 
-**Next up — Phase 0.** Windows comes first. Groq handles both transcription and optional rewriting in the first build. The remaining phases expand a tested workflow. Each demonstration is an acceptance check, not a claim of current support.
+**Phase 3 — Linux desktop preview.** The [verification log](TESTING.md) covers Windows delivery, simulator checks and pending Linux desktop checks.
 
 ## Phase 0 — Prove the desktop basics
 
-- [ ] Create a Cargo workspace for core logic, daemon, CLI and GPUI. Keep the core testable without a display or API key.
-- [ ] On Windows, connect a configurable toggle to a fake transcript through local IPC. Reject a second daemon and report shortcut conflicts.
-- [ ] Prototype a non-activating pill with clickable Copy and Retry. Measure idle memory before and after closing the UI.
-- [ ] Add formatting, lint and test checks for the workspace.
+- [x] Create a Cargo workspace for core logic, daemon, CLI and GPUI. Keep the core testable without a display or API key.
+- [x] On Windows, connect a configurable toggle to a fake transcript through local IPC. Reject a second daemon and report shortcut conflicts.
+- [x] Prototype the GPUI pill with Copy and Retry. Measure idle memory before and after closing the UI.
+- [x] Add formatting, lint and test checks for the workspace.
+- [ ] Verify physical hotkey presses, editor focus, clipboard contents and Retry insertion on an unlocked desktop.
 
 **Demo** — Type in Notepad, trigger a simulated session, then keep typing in the same document. Close the dashboard and repeat. Record the memory baseline.
 
 ## Phase 1 — Windows daily dictation
 
-- [ ] Select a microphone, capture bounded audio, display level bars and support stop and cancel. Leave noise filtering off.
-- [ ] Configure a Groq credential and transcription model. Handle timeouts, invalid credentials, rate limits and empty responses.
-- [ ] Add Raw and optional Groq Clean modes. Keep the transcript available when cleanup fails.
-- [ ] Implement paste, Copy, Retry paste and Copy last using the [delivery rules](ARCHITECTURE.md#delivery). Expose recovery through the tray even after the pill closes.
+- [x] Select a microphone, capture bounded audio, display level bars and support stop and cancel. Leave noise filtering off.
+- [x] Configure a Groq credential and transcription model. Handle timeouts, invalid credentials, rate limits and empty responses.
+- [x] Add Raw and optional Groq Clean modes. Keep the transcript available when cleanup fails.
+- [x] Implement paste, Copy, Retry paste and Copy last using the [delivery rules](ARCHITECTURE.md#delivery). Expose recovery through the tray even after the pill closes.
 - [ ] Run the [Windows checks](TESTING.md) with real speech and compare resource use with Phase 0.
 
 **Demo** — Dictate into an editor, repeat without a text cursor, then recover the second result without another provider call. Test both Groq stages independently. This is the first usable build.
 
 ## Phase 2 — History and dashboard
 
-- [ ] Add SQLite migrations, searchable raw and final transcripts, copy actions and individual deletion.
-- [ ] Default to 30 days of text history. Add retention settings and a confirmed Clear all history action in Settings.
-- [ ] Render a 52-week daily word-count heatmap from retained rows. Explain why older dates have no data.
-- [ ] Add dashboard controls for microphone, shortcut, providers and rewrite mode. Verify tray operation with all windows closed.
+- [x] Add SQLite migrations, searchable raw and final transcripts, copy actions and individual deletion.
+- [x] Default to 30 days of text history. Add retention settings and a confirmed Clear all history action in Settings.
+- [x] Render a 52-week daily word-count heatmap from retained rows. Explain why older dates have no data.
+- [x] Add dashboard controls for microphone, shortcut, Groq models and rewrite mode. Verify tray operation with all windows closed.
 
 **Demo** — Seed data around the retention cutoff, restart and verify expiry. Clear all, reopen and verify the list, search, heatmap and Copy last are empty.
 
 ## Phase 3 — Linux desktop support
 
-- [ ] Port capture and local IPC. Expose CLI start, stop, toggle, cancel and copy-last commands.
+- [x] Port capture and local IPC. Expose CLI start, stop, toggle, cancel and copy-last commands.
+- [x] Implement desktop delivery backends, overlay windows and [binding examples](LINUX.md).
 - [ ] Test Hyprland compositor bindings, overlay focus, clipboard ownership and paste fallback.
 - [ ] Test KDE X11 shortcuts, active-window changes and paste into editors and terminals. Document dependencies and example bindings.
 

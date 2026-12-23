@@ -1,6 +1,47 @@
 # Verification plan
 
-All checks are pending. Record the commit, OS and desktop version, selected models, target application, observed result and remaining limitations for each run. Use synthetic text and non-sensitive recordings.
+## Phase 0 simulator
+
+Build with `cargo build --locked --workspace`, close Koeji, then run `.\scripts\smoke.ps1 -IdleSeconds 3` on Windows. The script starts a daemon, opens and closes the dashboard, runs two simulated sessions via CLI, checks the mouse activation response and waits for each pill to exit. It never requests Copy or Retry.
+
+On 2026-12-23 the Windows x64 development build passed this check with `-Hotkey Ctrl+Shift+Alt+J`. PowerShell WorkingSet64 divided by 1 MiB after three seconds measured 6.52 MiB for the daemon at startup, 67.54 MiB additional for the open dashboard, 6.52 MiB total after dashboard closure and 6.83 MiB after both pill cycles. These short samples do not establish a release memory budget. Separate probes confirmed duplicate daemon rejection, shortcut conflict reporting and failed Retry with no foreground target.
+
+**Pending interactive check.** The test desktop had no foreground window. On an unlocked desktop run `koeji-daemon.exe --simulate`, open a blank Notepad document, type “A”, press Ctrl+Alt+K twice, click Retry once, then type “B” without refocusing. Expect “AHello from Koeji.B”. Check that Copy puts the exact sample on the clipboard. Dismiss the pill, close the dashboard and repeat using the same daemon.
+
+## Phase 1 verification
+
+The Windows debug build passed the simulator smoke test with a three-second sampling delay. The daemon used 11.43 MiB at startup and after dashboard closure, up from 6.52 MiB in Phase 0. The dashboard added 67.46 MiB. After two pill cycles only the daemon remained at 11.68 MiB. These samples exclude microphone capture and provider traffic.
+
+The Realtek microphone array was enumerated. An invalid device name returned an actionable error. A second daemon was rejected and five simulated start, duplicate start, stop, duplicate stop and cancel cycles returned the expected states. Physical hotkeys, real speech, tray menu clicks and foreground editor delivery still need an interactive desktop.
+
+Live Groq verification passed with synthetic speech using `whisper-large-v3-turbo` and `openai/gpt-oss-20b`. The test checks that both results preserve “Wednesday”. To repeat in Windows PowerShell with an account configured, run the following. This sends a generated WAV and its transcript to Groq and may incur charges.
+
+```powershell
+Add-Type -AssemblyName System.Speech
+$env:KOEJI_TEST_WAV = "$PWD\target\test.wav"
+$voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+try {
+    $voice.SetOutputToWaveFile($env:KOEJI_TEST_WAV)
+    $voice.Speak("Please schedule a meeting for Wednesday at ten in the morning.")
+} finally { $voice.Dispose() }
+cargo test --locked -p koeji-daemon groq::tests::live -- --ignored
+```
+
+The separate `cargo test --locked -p koeji-daemon local_microphone_check -- --ignored --nocapture` test opens the default microphone for one second and reports only a sample count. Neither external test runs in routine CI.
+
+Record the commit, OS and desktop version, selected models, target application, observed result and remaining limitations for each run. Use synthetic text and non-sensitive recordings.
+
+## Phase 2 verification
+
+The Windows simulator ran under a temporary LOCALAPPDATA directory. A single sample produced one row and three final words. After daemon restart with all windows closed, posting the tray click callback reopened the dashboard. A keyboard search filtered out the sample. Clear all left the record in place until confirmation, then the database had zero rows, the dashboard showed zero words and `copy-last` reported no previous transcript.
+
+The core tests cover restart, expiry at the exact cutoff, local midnight grouping, Unicode and literal search, shorter retention, individual deletion, settings persistence and clear/reopen. The Windows smoke test measured 12.71 MiB daemon working set at startup, 78.15 MiB additional dashboard memory and 12.95 MiB daemon memory after the pill cycles. These are short debug samples.
+
+## Phase 3 verification
+
+Windows delivery now uses fail-open target suitability (blocking desktop/taskbar surfaces, passwords, chrome buttons, read-only fields, and elevated UIPI targets), ignores blinking carets when comparing targets, skips unreadable/metadata clipboard formats instead of aborting paste, suppresses Windows Clipboard History pollution, waits for held hotkey modifiers, and sends timed scan-coded paste chords (`Ctrl+V`, `Ctrl+Shift+V` for modern terminals, `Shift+Insert` for `mintty`) with serialized back-to-back clipboard restoration. The optional `cargo test --locked -p koeji-daemon temporary_editor_delivery -- --ignored --nocapture` test verifies back-to-back delivery (including Unicode) into an edit control and confirms restoration of the original clipboard.
+
+Linux x86-64 GNU passed workspace cross-checks including Clippy (`-D warnings`) for all targets. Hyprland Wayland delivery now supports `hyprctl -j activewindow` (`class`, `initialClass`, and `terminal` tags), prefers native `hyprctl` `send_shortcut`/`sendshortcut` (Lua >= 0.55 and hyprlang <= 0.54) with `wtype` -> `dotool` -> `ydotool` fallbacks, waits for held modifiers via `/dev/input` `EVIOCGKEY` when readable, and snapshots/restores preferred MIME types (including rich/image clipboards) using native process-group deadlines instead of GNU `timeout`. KDE X11 supports `xclip`/`xsel`, `WM_CLASS`/`getwindowclassname`, and clears latched `xdotool` XTEST modifiers after paste. The Linux CI workflow exercises a disposable Xvfb/Openbox editor check; live Hyprland and KDE Plasma X11 desktop testing remain pending. Use [Linux setup](LINUX.md) to repeat the matrix.
 
 ## Windows checks
 

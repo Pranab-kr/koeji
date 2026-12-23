@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Koeji
+GenericName=Voice Dictation
+Comment=Lightweight Rust voice dictation dashboard and history
+Exec=/usr/bin/koeji-ui
+Terminal=false
+Categories=Utility;Audio;
+Keywords=dictation;voice;speech;transcription;whisper;
+StartupNotify=true

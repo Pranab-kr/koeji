@@ -13,7 +13,9 @@ Windows first, Groq for both cloud stages, a 30-day history default and Clear al
 | koeji | Short-lived CLI for compositor bindings and manual control |
 | koeji-ui | GPUI recording pill and dashboard, opened on demand |
 
-Use a per-user named pipe on Windows and a user-restricted Unix socket on Linux. Send commands and session events with an ID. Keep provider keys and microphone buffers out of UI events. Limit audio-level updates to visible recording time.
+Phase 1 uses a single local Windows named pipe scoped to the current account SID. The first server instance owns the endpoint. Local programs running as that account can issue commands. Replies contain state, level, simulator and cleanup flags. The dashboard and pill run in separate GPUI processes and poll only while open. The pill requests no initial focus and intercepts mouse activation.
+
+The daemon owns a CPAL stream, a two-minute mono PCM buffer, a Windows hotkey and the tray menu. It encodes a 16-bit WAV at the device rate, then makes cancellable Groq requests. The daemon assigns session IDs and ignores late results. Audio and transcript text stay out of the control pipe. The Linux daemon uses a mode 0600 Unix socket in a private XDG runtime directory. An exclusive file lock protects socket startup. Desktop shortcuts invoke the same CLI protocol as on Windows.
 
 ## Session flow
 
@@ -35,9 +37,9 @@ Allow one active recording. Ignore repeated start or stop commands that do not a
 
 | Desktop | Trigger candidate | Delivery experiment |
 | --- | --- | --- |
-| Windows | Registered global hotkey | Check foreground window and editable focus where available, then send paste via SendInput |
-| Hyprland Wayland | Compositor binding invoking koeji toggle | Check active window where possible, test a compositor-supported helper such as wtype |
-| KDE X11 | X11 shortcut grab or desktop binding | Check active window and test paste via an X11 helper such as xdotool |
+| Windows | Registered global hotkey | Track foreground window, detect elevated (UIPI) targets and known non-editable controls (passwords, desktop/taskbar, chrome buttons, read-only fields), release held modifiers, and send timed `Ctrl+V` (`Ctrl+Shift+V` / `Shift+Insert` for terminals) with serialized clipboard save/restore |
+| Hyprland Wayland | Compositor binding invoking `koeji toggle` | Check `hyprctl -j activewindow` (`address`, `class`, `initialClass`, `terminal` tags), use `wl-copy`/`wl-paste` with bounded process-group reads and restore, wait for held modifiers when `/dev/input` is readable, and dispatch shortcuts via `hyprctl` (`send_shortcut`/`sendshortcut`) with `wtype`/`dotool`/`ydotool` fallback and a keyboard-inactive overlay layer-shell pill |
+| KDE X11 | KDE command shortcut | Check active window and `WM_CLASS`, use `xclip`/`xsel` with bounded save/restore and `xdotool` (with modifier keyup cleanup and `dotool`/`ydotool` fallback) with an override-redirect popup |
 
 Capture the target at start and recheck at delivery. If focus moved, the field is known to be unsuitable, or injection is unavailable, offer Copy and Retry. A successful helper exit only means the shortcut was sent. Keep Copy last accessible when insertion cannot be verified. Never auto-retry an uncertain paste.
 
@@ -45,9 +47,11 @@ For clipboard paste, preserve supported prior content and restore it only after 
 
 ## Data lifecycle
 
-Proposed SQLite records include session ID, UTC creation time, duration, transcription provider and model, rewrite provider and model, mode, raw text, final text and final word count. Index creation time and keep search data synchronized with deletion. Store snippets and preferences separately.
+Phase 2 stores completed sessions as SQLite rows with a unique ID, UTC creation time, duration, Groq model, optional cleanup model, cleanup failure flag, raw text, final text and final word count. The daemon writes once per completed session. Copy and Retry never insert rows. Search reads both text fields directly and uses case-insensitive literal matching. Settings have their own table.
+
+The dashboard and daemon open the same per-user database with a versioned migration. SQLite data_version detects changes from the other process. The simulator has a separate database. The daemon reads the latest retained row for Copy last, with an in-memory fallback when saving fails. The dashboard uses local dates for the Monday-to-Sunday heatmap. Expiry runs on open, hourly in the daemon and when changing retention.
 
 - Keep audio in memory only by default. Store credentials in the OS credential store and exclude audio, transcript content and keys from logs.
-- Default retention is 30 days. Apply the cutoff at startup, daily and when retention changes. Use UTC for expiry and local calendar days for heatmap grouping.
+- Default retention is 30 days. Use UTC for expiry and local calendar days for heatmap grouping.
 - Settings → Clear all history requires confirmation. Remove transcript records and search entries together, invalidate cached results and Copy last, and refresh the graph. Keep snippets, settings and credentials.
 - Derive activity from retained text rows. The default graph therefore has at most 30 days of history. Longer-lived anonymous totals would require a separate retention decision.
