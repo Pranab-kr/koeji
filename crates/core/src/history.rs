@@ -168,7 +168,7 @@ impl History {
                 .ok_or(rusqlite::Error::InvalidQuery)?
                 .with_timezone(&Local);
             let mode = if r.get::<_, bool>(7)? {
-                "Cleanup failed".into()
+                "Rewrite failed".into()
             } else {
                 r.get::<_, Option<String>>(6)?
                     .map(|v| format!("Clean · {v}"))
@@ -180,7 +180,7 @@ impl History {
                 r.get::<_, i64>(4)?,
                 r.get::<_, i64>(8)? as f64 / 1000.,
                 match r.get::<_, String>(5)? {
-                    model if model == "Simulator" => model,
+                    model if model == "Simulator" || model.contains(" / ") => model,
                     model => format!("Groq / {model}"),
                 },
                 mode
@@ -295,4 +295,28 @@ fn expiry_search_grid_clear_and_restart() {
     assert!(db.grid(today()).unwrap().iter().all(|d| d.words == 0));
     drop(db);
     std::fs::remove_file(dir).unwrap();
+}
+
+#[test]
+fn profiles_and_rules_survive_history_clear() {
+    use crate::{
+        profile::{self, Mode, Profile, Provider, Stage},
+        rules,
+    };
+    let db = History::at(Path::new(":memory:"), now()).unwrap();
+    db.set("model", "legacy").unwrap();
+    db.set("clean", "1").unwrap();
+    let mut p = Profile::load(&db).unwrap();
+    assert_eq!(p.mode, Mode::Clean);
+    assert_eq!(p.audio.model, "legacy");
+    p.rewrite = Stage::new(Provider::Gemini, false);
+    p.mode = Mode::Custom;
+    p.custom = "Issue template".into();
+    db.set(profile::KEY, &serde_json::to_string(&p).unwrap())
+        .unwrap();
+    let rules = r#"[{"kind":"snippet","trigger":"signature","replacement":"Best,\nSam"}]"#;
+    db.set(rules::KEY, rules).unwrap();
+    db.clear().unwrap();
+    assert_eq!(Profile::load(&db).unwrap(), p);
+    assert_eq!(db.get(rules::KEY).unwrap().unwrap(), rules);
 }

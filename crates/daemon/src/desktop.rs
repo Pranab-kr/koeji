@@ -1,9 +1,10 @@
 use crate::{
     audio::Recording,
-    groq::{self, Groq},
     pipe, platform,
+    provider::{self, Api},
 };
 use koeji_core::history::{History, Transcript, now};
+use koeji_core::profile::{Mode, Profile};
 use koeji_core::rules::{self, Expansion, Rules};
 
 use koeji_core::{Command, SAMPLE, Session, Snapshot, State};
@@ -21,24 +22,17 @@ pub struct Options {
     pub shortcut: String,
     pub simulated: bool,
     pub mic: Option<String>,
-    pub model: String,
-    pub clean: bool,
-    pub clean_model: String,
+    pub profile: Profile,
 }
 impl Options {
-    pub fn load(&mut self, db: &History) {
+    pub fn load(&mut self, db: &History) -> Result<(), String> {
         let get = |key| db.get(key).ok().flatten();
         if let Some(value) = get("shortcut") {
             self.shortcut = value
         }
         self.mic = get("mic").filter(|s| !s.is_empty());
-        self.clean = get("clean").as_deref() == Some("1");
-        if let Some(value) = get("model") {
-            self.model = value
-        }
-        if let Some(value) = get("clean_model") {
-            self.clean_model = value
-        }
+        self.profile = Profile::load(db)?;
+        Ok(())
     }
 }
 impl Default for Options {
@@ -47,9 +41,7 @@ impl Default for Options {
             shortcut: "Ctrl+Alt+K".into(),
             simulated: false,
             mic: None,
-            model: "whisper-large-v3-turbo".into(),
-            clean: false,
-            clean_model: "openai/gpt-oss-20b".into(),
+            profile: Profile::default(),
         }
     }
 }
@@ -64,6 +56,7 @@ pub enum Event {
 #[derive(Default)]
 struct App {
     rules: Rules,
+    settings_unavailable: bool,
     db: Option<History>,
     started: Option<Instant>,
     duration: i64,
@@ -91,7 +84,9 @@ fn show(child: &mut Option<Child>, pill: bool) {
         let mut cmd = process::Command::new(
             exe.with_file_name(format!("koeji-ui{}", std::env::consts::EXE_SUFFIX)),
         );
-        cmd.env_remove("GROQ_API_KEY");
+        for name in provider::SERVICES {
+            cmd.env_remove(format!("{}_API_KEY", name.to_uppercase()));
+        }
         if pill {
             cmd.arg("--pill");
         }
@@ -107,16 +102,18 @@ impl App {
         let Some(text) = self.session.last.as_deref() else {
             return;
         };
+        let p = &opt.profile;
+        let model = format!("{:?} / {}", p.audio.provider, p.audio.model);
+        let rewrite = format!(
+            "{:?} ? {:?} / {}",
+            p.mode, p.rewrite.provider, p.rewrite.model
+        );
         let record = Transcript {
             raw,
             text,
             duration_ms: self.duration,
-            model: if opt.simulated {
-                "Simulator"
-            } else {
-                &opt.model
-            },
-            rewrite: (opt.clean && !opt.simulated).then_some(opt.clean_model.as_str()),
+            model: if opt.simulated { "Simulator" } else { &model },
+            rewrite: (p.mode != Mode::Raw && !opt.simulated).then_some(rewrite.as_str()),
             failed,
         };
         self.unsaved = self
@@ -131,6 +128,9 @@ impl App {
         let Some(id) = self.session.begin() else {
             return Ok(());
         };
+        if self.settings_unavailable {
+            return Err(State::Rejected);
+        }
         self.id = id;
         self.rules = self
             .db
@@ -156,7 +156,8 @@ impl App {
             if !running(&mut self.pill) {
                 return Err(State::MicError);
             }
-            groq::key()?;
+            opt.profile.validate().map_err(|_| State::Rejected)?;
+            provider::key(opt.profile.audio.provider, true)?;
             self.recording = Some(Recording::open(opt.mic.as_deref())?);
         }
         self.started = Some(Instant::now());
@@ -180,17 +181,17 @@ impl App {
         }
         let capture = self.recording.take().ok_or(State::MicError)?;
         let wav = capture.finish()?;
-        let api = Groq::new(groq::key()?)?;
-        let model = opt.model.clone();
-        let clean = opt.clean.then(|| opt.clean_model.clone());
+        let api = Api::new(&opt.profile.audio, true)?;
+        let stage = opt.profile.rewrite.clone();
+        let clean = opt.profile.prompt().map(str::to_owned);
         let rules = std::mem::take(&mut self.rules);
         self.session.state = State::Transcribing;
         self.job = Some(tokio::spawn(async move {
             let result = async {
-                let raw = api.transcribe(wav, &model).await?;
-                let (text, failed) = rewrite(rules.expand(&raw), clean, async |text, model| {
+                let raw = api.transcribe(wav).await?;
+                let (text, failed) = rewrite(rules.expand(&raw), clean, async |text, prompt| {
                     let _ = tx.send(Event::Cleaning(id));
-                    api.clean(text, model).await
+                    Api::new(&stage, false)?.clean(text, prompt).await
                 })
                 .await;
                 Ok((raw, text, failed))
@@ -251,13 +252,13 @@ impl App {
 
 async fn rewrite(
     expansion: Expansion,
-    model: Option<String>,
+    prompt: Option<String>,
     clean: impl AsyncFnOnce(&str, &str) -> Result<String, State>,
 ) -> (String, bool) {
-    let Some(model) = model else {
+    let Some(prompt) = prompt else {
         return (expansion.text, false);
     };
-    match clean(&expansion.masked, &model).await {
+    match clean(&expansion.masked, &prompt).await {
         Ok(text) if !text.trim().is_empty() => match expansion.restore(&text) {
             Some(output) => (output, false),
             None => (expansion.text, true),
@@ -321,10 +322,10 @@ pub async fn run(mut opt: Options, db: Option<History>) -> Result<(), Box<dyn st
         "Koeji {} • {} to start/stop • koeji quit to exit",
         if opt.simulated {
             "simulation"
-        } else if opt.clean {
-            "Groq Clean"
+        } else if opt.profile.mode == Mode::Raw {
+            "Raw"
         } else {
-            "Groq Raw"
+            "Rewrite"
         },
         if cfg!(windows) {
             &opt.shortcut
@@ -334,7 +335,7 @@ pub async fn run(mut opt: Options, db: Option<History>) -> Result<(), Box<dyn st
     );
     let mut saved = Options::default();
     if let Some(db) = &db {
-        saved.load(db)
+        saved.load(db)?
     }
     let mut revision = None;
     let mut epoch = db
@@ -383,20 +384,18 @@ pub async fn run(mut opt: Options, db: Option<History>) -> Result<(), Box<dyn st
         {
             revision = Some(version);
             let mut next = Options::default();
-            next.load(db);
-            if saved.mic != next.mic {
-                opt.mic = next.mic.clone()
+            app.settings_unavailable = next.load(db).is_err();
+            if !app.settings_unavailable {
+                if saved.mic != next.mic {
+                    opt.mic = next.mic.clone()
+                }
+                if saved.profile != next.profile {
+                    opt.profile = next.profile.clone();
+                }
+                saved = next;
+            } else {
+                revision = None;
             }
-            if saved.model != next.model {
-                opt.model = next.model.clone()
-            }
-            if saved.clean_model != next.clean_model {
-                opt.clean_model = next.clean_model.clone()
-            }
-            if saved.clean != next.clean {
-                opt.clean = next.clean
-            }
-            saved = next;
             let current = db.get("clear_epoch").ok().flatten();
             if current != epoch {
                 app.unsaved = false;
@@ -426,7 +425,7 @@ pub async fn run(mut opt: Options, db: Option<History>) -> Result<(), Box<dyn st
                     state: state.err().unwrap_or(app.session.state),
                     level: app.recording.as_ref().map_or(0, Recording::level),
                     simulated: opt.simulated,
-                    clean: opt.clean,
+                    clean: opt.profile.mode != Mode::Raw,
                 };
                 if let Some(reply) = reply {
                     let _ = reply.send(snapshot);

@@ -15,7 +15,7 @@ Windows first, Groq for both cloud stages, a 30-day history default and Clear al
 
 Phase 1 uses a single local Windows named pipe scoped to the current account SID. The first server instance owns the endpoint. Local programs running as that account can issue commands. Replies contain state, level, simulator and cleanup flags. The dashboard and pill run in separate GPUI processes and poll only while open. The pill requests no initial focus and intercepts mouse activation.
 
-The daemon owns a CPAL stream, a two-minute mono PCM buffer, a Windows hotkey and the tray menu. It encodes a 16-bit WAV at the device rate, then makes cancellable Groq requests. The daemon assigns session IDs and ignores late results. Audio and transcript text stay out of the control pipe. The Linux daemon uses a mode 0600 Unix socket in a private XDG runtime directory. An exclusive file lock protects socket startup. Desktop shortcuts invoke the same CLI protocol as on Windows.
+The daemon owns a CPAL stream, a two-minute mono PCM buffer, a Windows hotkey and the tray menu. It encodes a 16-bit WAV at the device rate, then makes cancellable provider requests. The daemon assigns session IDs and ignores late results. Audio and transcript text stay out of the control pipe. The Linux daemon uses a mode 0600 Unix socket in a private XDG runtime directory. An exclusive file lock protects socket startup. Desktop shortcuts invoke the same CLI protocol as on Windows.
 
 ## Session flow
 
@@ -28,7 +28,7 @@ Idle -> Recording -> Transcribing -> Applying rules -> [Rewriting] -> Delivering
 Allow one active recording. Ignore repeated start or stop commands that do not apply. Cancel stops capture and invalidates outstanding work. Discard late responses by session ID. Keep the last completed text independent of the active recording.
 
 - Capture with a candidate such as cpal at the device rate. Convert to the provider's accepted format outside the audio callback. Bound the buffer and tell the user when the limit is reached.
-- Separate transcription (audio to text) from rewriting (text and profile to text). Start with two Groq adapters. Use mock transports for tests. Validate models and request formats during implementation.
+- Separate transcription (audio to text) from rewriting (text and profile to text). Each stage selects Groq, OpenAI, Gemini or a compatible endpoint. Settings store the complete profile together. Tests exercise both stages against a loopback HTTP server.
 - Preserve raw text. Match whole phrases longest first in one pass. Protect literal snippet expansions using placeholders and validate their return before substitution. On missing placeholders, timeout or empty rewrite, offer the pre-rewrite text.
 - Store one result per session when history is available. Delivery retries reuse it. A database failure must still allow Copy.
 - Keep local models optional. Never switch from a local stage to a remote service silently.

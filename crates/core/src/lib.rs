@@ -118,17 +118,17 @@ impl State {
             Sent => "Paste sent",
             Failed => "Delivery failed",
             Transcribing => "Transcribing",
-            Cleaning => "Cleaning up",
-            MissingKey => "Set Groq key with koeji-daemon --set-key",
+            Cleaning => "Rewriting",
+            MissingKey => "Set transcription provider key",
             MicError => "Check microphone access or device",
             Empty => "No speech or empty result",
             Limit => "Recording limit reached (2 min)",
-            Unauthorized => "Check your Groq key",
-            RateLimited => "Groq rate limit • try later",
-            Timeout => "Groq timed out",
-            Network => "Cannot connect to Groq",
-            Rejected => "Groq rejected request • check model",
-            CleanupFailed => "Clean failed • raw ready",
+            Unauthorized => "Check your Provider key",
+            RateLimited => "Provider rate limit • try later",
+            Timeout => "Provider timed out",
+            Network => "Cannot connect to Provider",
+            Rejected => "Provider rejected request • check model",
+            CleanupFailed => "Rewrite failed • raw ready",
             NoLast => "No previous transcript",
         }
     }
@@ -226,4 +226,5 @@ mod tests {
     }
 }
 pub mod history;
+pub mod profile;
 pub mod rules;

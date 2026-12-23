@@ -24,7 +24,7 @@ try {
     $voice.SetOutputToWaveFile($env:KOEJI_TEST_WAV)
     $voice.Speak("Please schedule a meeting for Wednesday at ten in the morning.")
 } finally { $voice.Dispose() }
-cargo test --locked -p koeji-daemon groq::tests::live -- --ignored
+cargo test --locked -p koeji-daemon provider::tests::live -- --ignored
 ```
 
 The separate `cargo test --locked -p koeji-daemon local_microphone_check -- --ignored --nocapture` test opens the default microphone for one second and reports only a sample count. Neither external test runs in routine CI.
@@ -74,3 +74,9 @@ On Hyprland, test compositor bindings with the paste helper present and absent. 
 ## Resource measurements
 
 Use release builds on the same machine. Record the process tree, measurement tool and metric. Measure idle memory and CPU after one minute, peak recording memory, stop-to-text latency and memory one minute after closing the dashboard. Repeat after 20 sessions to identify growth. Separate cloud-only runs from local inference and report model load and unload times. Set performance budgets after collecting the first baseline.
+
+## Phase 4 verification
+
+Windows workspace build, formatting and strict Clippy passed. The test suite passed 17 tests, with microphone, clipboard and live Groq tests ignored. The Windows simulator smoke check opened and closed the dashboard and cycled the pill twice. Local HTTP tests used synthetic requests for Groq to Gemini, Gemini to OpenAI, OpenAI to compatible and compatible to Groq. They checked masking and exact multiline restoration. No external provider was called.
+
+For manual acceptance, add a multiline signature in Settings and try a duplicate with changed case. Save a dictionary correction, check the preview and reopen Settings. Dictate steps with the signature in each mode. Compare original and final text in History. Test a custom prompt and a missing rewrite key. Check that recovery uses expanded text. Repeat on Linux. Live provider compatibility, interactive editing and physical recording remain manual checks.

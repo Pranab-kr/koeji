@@ -2,17 +2,35 @@
 
 Koeji is a lightweight Rust dictation app for Windows with a [Linux preview for Hyprland and KDE X11](docs/LINUX.md). Press a shortcut, speak, and get text in the active app. If the cursor was in the wrong place, recover the transcript without recording again.
 
-**Phase 4 — Snippets and rewrite profiles in progress.** Raw sends the recording to Groq for transcription. Clean additionally sends the text to Groq for punctuation, filler removal and self-corrections. Audio stays in memory locally. Koeji stores both versions of the text for **30 days** by default.
+**Phase 4 — Snippets and rewrite profiles.** Raw sends audio to the selected transcription provider and applies local rules. Clean, Structured and Custom also send masked text to the rewrite provider. Audio stays in memory locally. Koeji stores both versions of the text for **30 days** by default.
 
 ## Dashboard
 
 Click the tray icon or run `.\target\debug\koeji-ui.exe`. In History, type to search raw and final text, press Escape to reset, and use Copy raw, Copy final or Delete on a result. Hover over a heatmap square for its local date and word count. Only retained final text contributes to the 52-week graph.
 
-In Settings, cycle the microphone, shortcut, Groq models and rewrite mode. Restart the daemon after changing the shortcut. Other changes apply to the next recording. Command-line flags override saved defaults at startup.
+In Settings, choose a microphone, shortcut, transcription provider and rewrite mode. Restart the daemon after changing the shortcut. Other changes apply to the next recording. Command-line flags override saved defaults at startup.
 
-Choose 7, 30, 90 or 365 days of retention. Confirming a shorter period immediately deletes older rows. **Clear all history** removes all retained text, activity and Copy last after confirmation. Settings, the Groq credential and the system clipboard are preserved.
+Choose 7, 30, 90 or 365 days of retention. Confirming a shorter period immediately deletes older rows. **Clear all history** removes all retained text, activity and Copy last after confirmation. Settings, credentials and phrase rules and the system clipboard are preserved.
 
 The local SQLite database at `%LOCALAPPDATA%\Koeji\history.sqlite3` contains unencrypted text. The simulator uses a separate database and settings. Copy last survives daemon restarts while a retained transcript exists.
+
+## Providers and rewrite profiles
+
+In Settings, choose an audio provider and model. Raw skips rewriting. Clean removes filler and false starts. Structured organizes steps or notes. Custom uses your instructions. Each rewrite mode has its own editable prompt. Choose the text provider independently and click **Save profile**. Switching providers resets that stage's draft model and URL. For example, select Groq for audio, Structured for rewrite and Gemini for text.
+
+Use `koeji-daemon --set-key NAME` once per service. Omit NAME for Groq. Environment variables override the OS credential store.
+
+| NAME | Environment variable | Used for |
+| --- | --- | --- |
+| Groq | `GROQ_API_KEY` | Either stage |
+| OpenAI | `OPENAI_API_KEY` | Either stage |
+| Gemini | `GEMINI_API_KEY` | Either stage, inline WAV up to 14,900,000 bytes |
+| Audio | `AUDIO_API_KEY` | Compatible transcription only |
+| Rewrite | `REWRITE_API_KEY` | Compatible chat only |
+
+Compatible accepts a full OpenAI-compatible URL per stage, such as `https://example.org/v1/audio/transcriptions` or `https://example.org/v1/chat/completions`. HTTP is allowed only on loopback. A configured compatible key follows its stage when you change servers. Use trusted servers and rotate the key before switching. Without a key, compatible requests omit authentication. Keep secrets out of URLs and prompts. Profiles and rules are stored as plain text. If the saved settings database cannot open, the daemon stops before recording to avoid sending audio to an unintended provider.
+
+Under **Snippets and dictionary**, select a kind, enter a trigger and replacement, and check the live preview. Enter adds lines in replacements and prompts. Use Backspace, Clear or Ctrl+V to edit. Add rule saves a new entry. Edit loads an existing entry for Update rule. The CLI below uses the same rules in the regular database.
 
 ## Run on Windows
 
@@ -28,13 +46,13 @@ Run `--set-key` only for initial setup or rotation. It prompts without echo and 
 
 Focus a blank editor. Press **Ctrl+Alt+K** once to start. Wait for the level bars, speak, and press again to stop and transcribe. Recording automatically stops and submits at two minutes. **×** cancels the recording or dismisses the result. Cancellation during processing suppresses delivery but cannot recall data already sent.
 
-On Windows, Koeji checks the window and focused control, then uses the native caret or Windows accessibility information to detect an editor. It normally sends Ctrl+V. If the clipboard contains history metadata, rich formats or files, or is busy, Koeji sends Unicode keyboard events instead. **Paste sent** means Windows accepted the input. Verify the result before using **Retry** in the desired field. **Copy** explicitly replaces the clipboard. Right-click the Koeji tray icon for **Copy last** after dismissal. If cleanup fails, Copy and Retry use the raw transcript.
+On Windows, Koeji checks the window and focused control, then uses the native caret or Windows accessibility information to detect an editor. It normally sends Ctrl+V. If the clipboard contains history metadata, rich formats or files, or is busy, Koeji sends Unicode keyboard events instead. **Paste sent** means Windows accepted the input. Verify the result before using **Retry** in the desired field. **Copy** explicitly replaces the clipboard. Right-click the Koeji tray icon for **Copy last** after dismissal. If cleanup fails, Copy and Retry use the expanded transcript before rewriting.
 
 | Daemon option | Effect |
 | --- | --- |
 | `--clean` | Enable cleanup. Raw is the default. |
-| `--model ID` | Override `whisper-large-v3-turbo`. |
-| `--clean-model ID` | Override `openai/gpt-oss-20b` when Clean is enabled. |
+| `--model ID` | Override the selected speech model. |
+| `--clean-model ID` | Override the selected rewrite model. |
 | `--list-mics` | List input device names and exit. |
 | `--mic "NAME"` | Select an exact device name instead of the system default. |
 | `--simulate` | Use a fixed sample and manual delivery without microphone or cloud access. |
@@ -72,4 +90,4 @@ koeji rules show
 koeji rules import docs/rules.example.json
 ```
 
-Import replaces all rules for the next recording. Import an empty array (`[]`) to clear them. Triggers ignore case and repeated spaces. The longest whole phrase wins at each position. Replacements run once. Raw applies both types locally. Clean sends dictionary corrections to Groq and substitutes placeholders for literal snippets. If placeholder validation fails, Koeji uses the expanded text before cleanup. History keeps the original transcript separately.
+Import replaces all rules for the next recording. Import an empty array (`[]`) to clear them. Triggers ignore case and repeated spaces. The longest whole phrase wins at each position. Replacements run once. Raw applies both types locally. Rewriting sends dictionary corrections to the selected text provider and substitutes placeholders for literal snippets. If placeholder validation fails, Koeji uses the expanded text before cleanup. History keeps the original transcript separately.

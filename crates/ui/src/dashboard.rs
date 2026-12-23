@@ -1,4 +1,6 @@
+mod editor;
 use cpal::traits::{DeviceTrait, HostTrait};
+use editor::Editor;
 use gpui::{prelude::*, *};
 use koeji_core::{
     Command, Snapshot,
@@ -19,6 +21,7 @@ enum Confirm {
     Retain(i64),
 }
 pub struct Dashboard {
+    editor: Editor,
     focus: FocusHandle,
     db: Option<History>,
     snapshot: Option<Snapshot>,
@@ -58,6 +61,7 @@ impl Dashboard {
         let snapshot = ipc::send(Command::Status).ok();
         let sim = snapshot.is_some_and(|s| s.simulated);
         let mut view = Self {
+            editor: Editor::default(),
             focus,
             db: History::open(sim).ok(),
             snapshot,
@@ -88,6 +92,7 @@ impl Dashboard {
                         {
                             d.sim = s.simulated;
                             d.db = History::open(d.sim).ok();
+                            d.load_editor();
                             d.confirm = None;
                             d.query.clear();
                             d.refresh();
@@ -163,6 +168,10 @@ impl Dashboard {
     }
     fn key(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let key = &e.keystroke;
+        if self.settings && self.confirm.is_none() && self.editor.input(key, cx) {
+            cx.notify();
+            return;
+        }
         if key.key == "escape" {
             self.confirm = None;
             self.query.clear();
@@ -253,17 +262,42 @@ impl Dashboard {
                 },
             ));
         }
-        div().flex().flex_col().gap_4()
-        .child(card().child("Capture").child(self.setting(cx,"mic","Microphone",self.mics.clone()))
-            .when(cfg!(windows),|c|c.child(self.setting(cx,"shortcut","Shortcut · restart required",choices(&["Ctrl+Alt+K","Ctrl+Shift+J","Ctrl+Alt+D","Alt+Shift+K"]))))
-            .when(cfg!(target_os="linux"),|c|c.child(hint("Bind koeji toggle to a shortcut in Hyprland or KDE System Settings."))))
-        .child(card().child("Groq").child(hint("Click a value to cycle options. Groq is the only connected provider in this build."))
-            .child(self.setting(cx,"model","Transcription",choices(&["whisper-large-v3-turbo","whisper-large-v3"])))
-            .child(self.setting(cx,"clean","Rewrite",choices(&["0","1"])))
-            .child(self.setting(cx,"clean_model","Cleanup model",choices(&["openai/gpt-oss-20b","openai/gpt-oss-120b"]))))
-        .child(card().child("Local history").child(retention)
-            .child(line().justify_between().child(hint("Audio is never stored. Clearing text also clears activity."))
-            .child(self.action(cx,"clear","Clear all history",RED,|d,_|d.confirm=Some(Confirm::Clear)))))
+        div()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(
+                card()
+                    .child("Capture")
+                    .child(self.setting(cx, "mic", "Microphone", self.mics.clone()))
+                    .when(cfg!(windows), |c| {
+                        c.child(self.setting(
+                            cx,
+                            "shortcut",
+                            "Shortcut · restart required",
+                            choices(&["Ctrl+Alt+K", "Ctrl+Shift+J", "Ctrl+Alt+D", "Alt+Shift+K"]),
+                        ))
+                    })
+                    .when(cfg!(target_os = "linux"), |c| {
+                        c.child(hint(
+                            "Bind koeji toggle to a shortcut in Hyprland or KDE System Settings.",
+                        ))
+                    }),
+            )
+            .child(self.providers(cx))
+            .child(self.phrases(cx))
+            .child(
+                card().child("Local history").child(retention).child(
+                    line()
+                        .justify_between()
+                        .child(hint(
+                            "Audio is never stored. Clearing text also clears activity.",
+                        ))
+                        .child(self.action(cx, "clear", "Clear all history", RED, |d, _| {
+                            d.confirm = Some(Confirm::Clear)
+                        })),
+                ),
+            )
     }
     fn activity(&self, cx: &mut Context<Self>) -> Div {
         let sum = self.days.iter().map(|d| d.words).sum::<u64>();
@@ -472,6 +506,7 @@ impl Render for Dashboard {
                         if self.settings { MINT } else { MUTED },
                         |d, _| {
                             d.settings = true;
+                            d.load_editor();
                             d.confirm = None;
                             d.mics.truncate(1);
                             if let Ok(devices) = cpal::default_host().input_devices() {

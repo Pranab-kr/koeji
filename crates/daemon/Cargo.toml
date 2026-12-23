@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+base64 = "0.22"
 koeji-core.workspace = true
 cpal = "0.16"
 rpassword = "7"

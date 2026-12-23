@@ -81,7 +81,9 @@ fn desktop() -> Desktop {
 
 fn helper(tool: &str) -> Command {
     let mut cmd = Command::new(tool);
-    cmd.env_remove("GROQ_API_KEY");
+    for name in crate::provider::SERVICES {
+        cmd.env_remove(format!("{}_API_KEY", name.to_uppercase()));
+    }
     cmd
 }
 

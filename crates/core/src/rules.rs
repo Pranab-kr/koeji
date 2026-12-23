@@ -4,19 +4,20 @@ use unicode_segmentation::UnicodeSegmentation;
 
 pub const KEY: &str = "phrase_rules";
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "lowercase")]
-enum Kind {
+pub enum Kind {
+    #[default]
     Snippet,
     Dictionary,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize, Clone, Debug, PartialEq, Default)]
 #[serde(deny_unknown_fields)]
-struct Rule {
-    trigger: String,
-    replacement: String,
-    kind: Kind,
+pub struct Rule {
+    pub trigger: String,
+    pub replacement: String,
+    pub kind: Kind,
 }
 
 #[derive(Default)]

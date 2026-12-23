@@ -3019,6 +3019,7 @@ dependencies = [
  "serde",
  "serde_json",
  "unicode-segmentation",
+ "url",
  "windows-sys 0.61.2",
 ]
 
@@ -3026,6 +3027,7 @@ dependencies = [
 name = "koeji-daemon"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "clipboard-win",
  "cpal",
  "keyring",
@@ -3048,6 +3050,7 @@ dependencies = [
  "gpui_platform",
  "koeji-core",
  "raw-window-handle",
+ "serde_json",
  "windows-sys 0.61.2",
 ]
 

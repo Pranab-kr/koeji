@@ -1,6 +1,6 @@
 # Development roadmap
 
-**Phase 4 — Snippets and rewrite profiles in progress.** The [verification log](TESTING.md) covers Windows delivery, simulator checks and pending Linux desktop checks.
+**Phase 4 — Snippets and rewrite profiles implemented.** The [verification log](TESTING.md) covers Windows delivery, simulator checks and pending Linux desktop checks.
 
 ## Phase 0 — Prove the desktop basics
 
@@ -43,9 +43,9 @@
 ## Phase 4 — Snippets and rewrite profiles
 
 - [x] Add CLI import, preview, duplicate detection and deterministic phrase matching for snippets and dictionary entries. Protect literal snippets in Clean mode.
-- [ ] Build dashboard editors for snippets and dictionary entries.
-- [ ] Add Structured and Custom modes with editable prompts. Protect literal expansions and preserve the original transcript.
-- [ ] Add Gemini and OpenAI for transcription and rewriting. Support configurable compatible endpoints by capability and allow separate model choices per stage.
+- [x] Build dashboard editors for snippets and dictionary entries.
+- [x] Add Structured and Custom modes with editable prompts. Protect literal expansions and preserve the original transcript.
+- [x] Add Gemini and OpenAI for transcription and rewriting. Support configurable compatible endpoints by capability and allow separate model choices per stage.
 
 **Demo** — Dictate a numbered list with a multiline signature. Compare Raw, Clean and Structured, then mix Groq transcription with Gemini cleanup. Verify snippet text survives exactly.
 
