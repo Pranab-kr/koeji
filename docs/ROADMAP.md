@@ -1,0 +1,62 @@
+# Development roadmap
+
+**Next up — Phase 0.** Windows comes first. Groq handles both transcription and optional rewriting in the first build. The remaining phases expand a tested workflow. Each demonstration is an acceptance check, not a claim of current support.
+
+## Phase 0 — Prove the desktop basics
+
+- [ ] Create a Cargo workspace for core logic, daemon, CLI and GPUI. Keep the core testable without a display or API key.
+- [ ] On Windows, connect a configurable toggle to a fake transcript through local IPC. Reject a second daemon and report shortcut conflicts.
+- [ ] Prototype a non-activating pill with clickable Copy and Retry. Measure idle memory before and after closing the UI.
+- [ ] Add formatting, lint and test checks for the workspace.
+
+**Demo** — Type in Notepad, trigger a simulated session, then keep typing in the same document. Close the dashboard and repeat. Record the memory baseline.
+
+## Phase 1 — Windows daily dictation
+
+- [ ] Select a microphone, capture bounded audio, display level bars and support stop and cancel. Leave noise filtering off.
+- [ ] Configure a Groq credential and transcription model. Handle timeouts, invalid credentials, rate limits and empty responses.
+- [ ] Add Raw and optional Groq Clean modes. Keep the transcript available when cleanup fails.
+- [ ] Implement paste, Copy, Retry paste and Copy last using the [delivery rules](ARCHITECTURE.md#delivery). Expose recovery through the tray even after the pill closes.
+- [ ] Run the [Windows checks](TESTING.md) with real speech and compare resource use with Phase 0.
+
+**Demo** — Dictate into an editor, repeat without a text cursor, then recover the second result without another provider call. Test both Groq stages independently. This is the first usable build.
+
+## Phase 2 — History and dashboard
+
+- [ ] Add SQLite migrations, searchable raw and final transcripts, copy actions and individual deletion.
+- [ ] Default to 30 days of text history. Add retention settings and a confirmed Clear all history action in Settings.
+- [ ] Render a 52-week daily word-count heatmap from retained rows. Explain why older dates have no data.
+- [ ] Add dashboard controls for microphone, shortcut, providers and rewrite mode. Verify tray operation with all windows closed.
+
+**Demo** — Seed data around the retention cutoff, restart and verify expiry. Clear all, reopen and verify the list, search, heatmap and Copy last are empty.
+
+## Phase 3 — Linux desktop support
+
+- [ ] Port capture and local IPC. Expose CLI start, stop, toggle, cancel and copy-last commands.
+- [ ] Test Hyprland compositor bindings, overlay focus, clipboard ownership and paste fallback.
+- [ ] Test KDE X11 shortcuts, active-window changes and paste into editors and terminals. Document dependencies and example bindings.
+
+**Demo** — Complete the desktop matrix on both Linux sessions. Record any compositor limitations and retest Windows.
+
+## Phase 4 — Snippets and rewrite profiles
+
+- [ ] Build snippet and dictionary editors with preview, duplicate detection and deterministic phrase matching.
+- [ ] Add Structured and Custom modes with editable prompts. Protect literal expansions and preserve the original transcript.
+- [ ] Add Gemini and OpenAI for transcription and rewriting. Support configurable compatible endpoints by capability and allow separate model choices per stage.
+
+**Demo** — Dictate a numbered list with a multiline signature. Compare Raw, Clean and Structured, then mix Groq transcription with Gemini cleanup. Verify snippet text survives exactly.
+
+## Phase 5 — Local operation
+
+- [ ] Evaluate an optional local speech backend and a small local rewrite model. Document setup, model size and hardware measurements.
+- [ ] Load only selected models, unload after inactivity and make cloud use explicit per stage.
+
+**Demo** — With external networking disabled, complete a local recording, rewrite and paste. Verify cloud-only startup loads no model and measure memory after local unload.
+
+## Phase 6 — Optional audio cleanup and release
+
+- [ ] Compare untreated recordings with RNNoise and silence trimming separately. Check fan noise, typing, quiet speech and clipped word boundaries.
+- [ ] Expose only useful filters as opt-in settings. Keep the untreated path available.
+- [ ] Package Windows and Linux builds, document setup and recovery, and rerun the [test plan](TESTING.md) on clean installations.
+
+**Demo** — Publish measured quality and latency differences in the project notes. Verify a fresh install can complete first dictation and clear its history.
