@@ -1,6 +1,6 @@
 # Development roadmap
 
-**Phase 5 — Local operation.** The [verification log](TESTING.md) covers Windows delivery, simulator checks and pending Linux desktop checks.
+**Phase 6 — Optional audio cleanup and release.** The [verification log](TESTING.md) covers Windows delivery, simulator checks and pending Linux desktop checks.
 
 ## Phase 0 — Prove the desktop basics
 
@@ -60,7 +60,8 @@
 
 ## Phase 6 — Optional audio cleanup and release
 
-- [ ] Compare untreated recordings with RNNoise and silence trimming separately. Check fan noise, typing, quiet speech and clipped word boundaries.
+- [x] Compare untreated, trimmed and RNNoise inputs on synthetic speech with the [audio benchmark](TESTING.md#phase-6-audio-benchmark).
+- [ ] Repeat on real recordings with fan noise, typing, quiet speech and clipped word boundaries.
 - [ ] Expose only useful filters as opt-in settings. Keep the untreated path available.
 - [ ] Package Windows and Linux builds, document setup and recovery, and rerun the [test plan](TESTING.md) on clean installations.
 

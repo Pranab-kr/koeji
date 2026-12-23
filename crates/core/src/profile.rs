@@ -5,7 +5,7 @@ pub const QWEN: &str = "Qwen3.5-0.8B-Q4_K_M.gguf";
 pub const OPENWHISPR: &str = "openwhispr-text-edit-0.8b-v1-Q4_K_M.gguf";
 pub const SPEAKOFLOW: &str = "SpeakoFlow-Mini-0.8B-Q4_K_M.gguf";
 pub const REWRITERS: [(&str, &str, &str); 3] = [
-    ("rewrite", "Qwen 3.5", QWEN),
+    ("qwen", "Qwen 3.5", QWEN),
     ("openwhispr", "OpenWhispr", OPENWHISPR),
     ("speakoflow", "SpeakoFlow", SPEAKOFLOW),
 ];
@@ -37,7 +37,7 @@ impl Stage {
             (Gemini, _) => "gemini-3.5-flash-lite",
             (Compatible, _) => "",
             (Local, true) => "ggml-base.bin",
-            (Local, false) => QWEN,
+            (Local, false) => OPENWHISPR,
         };
         Self {
             provider,
@@ -53,7 +53,7 @@ impl Stage {
             && self.endpoint.is_empty()
             && (self.model == Self::new(Provider::Local, audio).model
                 || (audio && self.model == PARAKEET)
-                || (!audio && self.specialist()))
+                || (!audio && matches!(self.model.as_str(), QWEN | SPEAKOFLOW)))
     }
     pub fn validate(&self) -> Result<(), String> {
         if self.model.trim().is_empty() || self.model.contains(char::is_whitespace) {
@@ -104,7 +104,7 @@ pub struct Profile {
 impl Default for Profile {
     fn default() -> Self {
         Self{
-        audio:Stage::new(Provider::Groq,true),rewrite:Stage::new(Provider::Groq,false),mode:Mode::Raw,
+        audio:Stage::new(Provider::Groq,true),rewrite:Stage::new(Provider::Local,false),mode:Mode::Raw,
         clean:CLEAN.into(),
         structured:"Organize spoken steps as a numbered list or notes into short sections. Never invent tasks, names or deadlines.".into(),
         custom:"Format the dictation as a concise email.".into()
@@ -112,6 +112,16 @@ impl Default for Profile {
     }
 }
 impl Profile {
+    pub fn set_mode(&mut self, mode: Mode) {
+        if self.rewrite.provider == Provider::Local {
+            if matches!(mode, Mode::Structured | Mode::Custom) {
+                self.rewrite.model = QWEN.into();
+            } else if matches!(self.mode, Mode::Structured | Mode::Custom) {
+                self.rewrite.model = OPENWHISPR.into();
+            }
+        }
+        self.mode = mode;
+    }
     pub fn prompt(&self) -> Option<&str> {
         match self.mode {
             Mode::Raw => None,
@@ -160,6 +170,7 @@ impl Profile {
             profile.audio.model = model
         }
         if let Some(model) = get("clean_model")? {
+            profile.rewrite = Stage::new(Provider::Groq, false);
             profile.rewrite.model = model
         }
         if get("clean")?.as_deref() == Some("1") {
@@ -194,4 +205,22 @@ fn validation_is_per_active_stage() {
     p.mode = Mode::Custom;
     p.custom.clear();
     assert!(p.validate().is_err());
+}
+
+#[test]
+fn local_clean_defaults_to_openwhispr_and_respects_explicit_selection() {
+    let mut p = Profile::default();
+    assert_eq!(p.mode, Mode::Raw);
+    p.set_mode(Mode::Clean);
+    assert_eq!(p.rewrite.model, OPENWHISPR);
+    p.set_mode(Mode::Custom);
+    assert_eq!(p.rewrite.model, QWEN);
+    p.set_mode(Mode::Clean);
+    assert_eq!(p.rewrite.model, OPENWHISPR);
+    p.rewrite.model = SPEAKOFLOW.into();
+    p.set_mode(Mode::Clean);
+    assert_eq!(p.rewrite.model, SPEAKOFLOW);
+    p.rewrite = Stage::new(Provider::Groq, false);
+    p.set_mode(Mode::Structured);
+    assert_eq!(p.rewrite.provider, Provider::Groq);
 }

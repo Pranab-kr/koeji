@@ -93,7 +93,7 @@ Windows CPU test on an Intel i5-11400H with a synthetic 3.8-second English meeti
 
 Both speech workers returned the same sentence. The isolated Qwen measurement used a short filler-removal instruction and lost the meeting request. Use the full Clean prompt and check the original transcript. Workers exited after each stage. Inference uses local files and rejects Python socket connections. This test did not disable the machine's networking.
 
-To repeat, install the three models with `py scripts/setup-local.py whisper parakeet rewrite`. Generate the synthetic WAV using the System.Speech block above, skipping the live Groq command. From PowerShell run
+The Qwen 2.5 results above are historical. To repeat with the current OpenWhispr default, install the three models with `py scripts/setup-local.py whisper parakeet rewrite`. Generate the synthetic WAV using the System.Speech block above, skipping the live Groq command. From PowerShell run
 
 ```powershell
 $env:KOEJI_LOCAL_DIR = "$PWD/local"
@@ -128,3 +128,21 @@ unshare --user --map-current-user --net python3 scripts/local-smoke.py --model w
 Windows testing used the Realtek microphone and locally synthesized speech. Both speech engines passed with Qwen Clean. No internet sockets were observed in sampled daemon or inference-worker processes. The workers exited, and the daemon was about 16.7 MiB after unloading. Wi-Fi was enabled. Disconnected-host and Linux desktop tests remain outstanding.
 
 Additional Clean checks found that Qwen retained a spoken self-correction and changed a deadline from "by Monday" to "on Monday". Local Clean now rejects changes to selected English deadline and negation words and uses the existing rewrite failure recovery. Check the original for other meaning changes.
+
+## Phase 6 audio benchmark
+
+Use `py scripts/setup-local.py parakeet` first. The benchmark runs separately from the daemon, uses the local Parakeet weights and prints measurements without logging transcripts. Its isolated Python dependencies are downloaded by uv on first use. Run against a 16-bit mono WAV with a reference using the expected number format.
+
+```powershell
+uv run --script scripts/bench-audio.py target/test.wav "Please schedule a meeting for Wednesday at 10 in the morning."
+```
+
+Windows trial on the i5-11400H used System.Speech with the sentence above (speak "ten"), "Pack the blue folder before lunch and leave it by the door." and "Send the final report to Mira on Friday afternoon." Each sentence ran in five conditions. The baseline adds half a second at each end. Fan and keyboard proxies use seeded noise and bursts. Quiet speech uses 4% amplitude. Tight edges remove near-silence at both ends. Each condition ran untreated, with edge trimming alone and with RNNoise alone.
+
+| Input | Word errors / 160 reference words | Both boundary words correct | Median filter time |
+| --- | --- | --- | --- |
+| Untreated | 12 | 15/15 | 0 ms |
+| Edge trim | 13 | 15/15 | 0.27 ms |
+| RNNoise | 13 | 14/15 | 415.64 ms |
+
+Times are medians of three filter calls per case, then the median across 15 cases. They include Python wrapper overhead and exclude model loading and recognition. Word edits ignore punctuation and case. RNNoise improved one quiet sample but degraded two others. Trimming introduced an error on a clean sample. Keep both experimental until a broader physical recording trial demonstrates a benefit. These synthetic conditions do not establish performance on real microphones.

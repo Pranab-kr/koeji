@@ -10,7 +10,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1] / "local"
 PARAKEET = "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
-REWRITERS = ("rewrite", "openwhispr", "speakoflow")
+REWRITERS = ("qwen", "openwhispr", "speakoflow")
 MODELS = {
     "openwhispr": ("OpenWhispr/openwhispr-text-edit-0.8b-GGUF", "openwhispr-text-edit-0.8b-v1-Q4_K_M.gguf", "ff8c0e370a6be9cc4e0cc7937fe2cc14a3257a657d73e72c688e6de5248733a2"),
     "speakoflow": ("SpeakoFlow/speakoflow-mini", "SpeakoFlow-Mini-0.8B-Q4_K_M.gguf", "530e0a5d4e9314e3bae2c92aecf3ab39ca48e8cfecac41372058f9fcb742329d"),
@@ -19,7 +19,7 @@ MODELS = {
     "joiner": (PARAKEET, "joiner.int8.onnx", "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98"),
     "tokens": (PARAKEET, "tokens.txt", "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"),
     "whisper": ("ggerganov/whisper.cpp", "ggml-base.bin", "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe"),
-    "rewrite": ("unsloth/Qwen3.5-0.8B-GGUF", "Qwen3.5-0.8B-Q4_K_M.gguf", "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517"),
+    "qwen": ("unsloth/Qwen3.5-0.8B-GGUF", "Qwen3.5-0.8B-Q4_K_M.gguf", "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517"),
 }
 
 
@@ -66,9 +66,11 @@ def install_speakoflow_prompt(root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=["parakeet", "whisper", *REWRITERS], nargs="+")
+    parser.add_argument("stage", choices=["parakeet", "whisper", "rewrite", *REWRITERS], nargs="+")
     parser.add_argument("--root", type=Path, default=ROOT)
     args = parser.parse_args()
+    if "rewrite" in args.stage:
+        args.stage.append("openwhispr")
     root = args.root.resolve()
     root.mkdir(parents=True, exist_ok=True)
     env = root / "venv"

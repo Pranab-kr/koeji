@@ -211,7 +211,7 @@ mod tests {
             .await
             .unwrap();
         assert!(raw.to_lowercase().contains("wednesday"));
-        let clean = Api::new(&profile.rewrite, false)
+        let clean = Api::new(&Stage::new(Provider::Groq, false), false)
             .unwrap()
             .clean(&raw, &profile.clean)
             .await

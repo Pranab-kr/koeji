@@ -174,7 +174,8 @@ impl Dashboard {
                     let p = &mut d.editor.profile;
                     let stage = if audio { &mut p.audio } else { &mut p.rewrite };
                     if stage.provider != choice {
-                        *stage = Stage::new(choice, audio)
+                        *stage = Stage::new(choice, audio);
+                        p.set_mode(p.mode);
                     }
                     d.editor.active = "";
                 },
@@ -203,7 +204,7 @@ impl Dashboard {
                     d.editor.active="";
                 }));
             }
-            let key=profile::REWRITERS.iter().find(|(_,_,file)|*file==stage.model).map(|v|v.0).unwrap_or("rewrite");
+            let key=profile::REWRITERS.iter().find(|(_,_,file)|*file==stage.model).map(|v|v.0).unwrap_or("openwhispr");
             c.child(row).child(hint(format!("Install with scripts/setup-local.py {key}")))
         })
         .when(stage.provider!=Provider::Local, |c|c.child(self.input_box(cx,if audio{"Speech model"}else{"Text model"},&stage.model)))
@@ -225,12 +226,7 @@ impl Dashboard {
                 format!("{mode:?}"),
                 if p.mode == mode { MINT } else { MUTED },
                 move |d, _| {
-                    if matches!(mode, Mode::Structured | Mode::Custom)
-                        && d.editor.profile.rewrite.specialist()
-                    {
-                        d.editor.profile.rewrite.model = profile::QWEN.into();
-                    }
-                    d.editor.profile.mode = mode;
+                    d.editor.profile.set_mode(mode);
                     d.editor.active = ""
                 },
             ))

@@ -96,7 +96,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         clean = true;
     }
     if clean {
-        options.profile.mode = koeji_core::profile::Mode::Clean;
+        options.profile.set_mode(koeji_core::profile::Mode::Clean);
     }
     if let Some(name) = local {
         if simulated
@@ -112,12 +112,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         local::paths(&options.profile.audio, true)
             .map_err(|_| format!("Run scripts/setup-local.py {name} first"))?;
         if clean {
-            let selected = rewriter.as_deref().unwrap_or("qwen");
-            let key = if selected == "qwen" {
-                "rewrite"
-            } else {
-                selected
-            };
+            let key = rewriter.as_deref().unwrap_or("openwhispr");
             let (_, label, file) = koeji_core::profile::REWRITERS
                 .into_iter()
                 .find(|row| row.0 == key)

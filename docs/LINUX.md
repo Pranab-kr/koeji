@@ -42,7 +42,7 @@ koeji-daemon --simulate
 
 Keep all three executables together. Run `koeji-ui` from another terminal to view history. In simulator mode use `koeji start`, `koeji stop` and `koeji copy-last`. Use a desktop binding to test Retry with the editor still focused. The simulator never automatically inserts its sample. Run `koeji quit` before switching modes.
 
-For real recordings run `koeji-daemon --set-key` and then `koeji-daemon` or `koeji-daemon --clean`. Linux uses the kernel keyring, which does not survive reboot. The daemon also accepts an existing `GROQ_API_KEY` environment variable. Audio is sent to the selected transcription provider when recording ends. See [provider settings](../README.md#providers-and-rewrite-profiles) for additional credentials and rewrite modes. Use `--list-mics` and `--mic "exact device name"` if the default ALSA device is unsuitable.
+For real recordings run `koeji-daemon --set-key` and then `koeji-daemon` or `koeji-daemon --clean`. New Clean profiles require `python3 scripts/setup-local.py rewrite` for local OpenWhispr. Raw needs no local model when using Groq. Linux uses the kernel keyring, which does not survive reboot. The daemon also accepts an existing `GROQ_API_KEY` environment variable. Audio is sent to the selected transcription provider when recording ends. See [provider settings](../README.md#providers-and-rewrite-profiles) for additional credentials and rewrite modes. Use `--list-mics` and `--mic "exact device name"` if the default ALSA device is unsuitable.
 
 SQLite history and settings live in `$XDG_DATA_HOME/koeji`, defaulting to `~/.local/share/koeji`. Simulator and live data are separate. History is unencrypted.
 

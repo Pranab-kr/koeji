@@ -2,7 +2,7 @@
 
 Koeji is a lightweight Rust dictation app for Windows with a [Linux preview for Hyprland and KDE X11](docs/LINUX.md). Press a shortcut, speak, and get text in the active app. If the cursor was in the wrong place, recover the transcript without recording again.
 
-**Phase 5 local preview.** Choose local or remote processing independently for speech and rewriting. Raw skips the rewrite stage. Audio stays in memory locally. Koeji stores both versions of the text for **30 days** by default.
+**Phase 6 audio evaluation.** Choose local or remote processing independently for speech and rewriting. Raw skips the rewrite stage. Audio stays in memory locally. Koeji stores both versions of the text for **30 days** by default.
 
 ## Dashboard
 
@@ -20,8 +20,8 @@ The regular build requires no Python or model downloads. For local inference ins
 
 - `py scripts/setup-local.py whisper` installs Whisper Base (148 MB) for speech.
 - `py scripts/setup-local.py parakeet` installs Parakeet TDT 0.6B v3 INT8 (672 MB) for speech.
-- Append `rewrite` to either command to add Qwen 3.5 0.8B (533 MB), or run `py scripts/setup-local.py rewrite` separately.
-- For English Clean mode, optionally install `py scripts/setup-local.py openwhispr speakoflow`. Each name can also be installed separately.
+- Append `rewrite` to either command to install OpenWhispr (529 MB), the default for Clean, or run `py scripts/setup-local.py rewrite` separately.
+- Install Qwen for Structured or Custom with `py scripts/setup-local.py qwen`. SpeakoFlow is available via `py scripts/setup-local.py speakoflow`.
 
 | Local model | Download | Supported modes |
 | --- | ---: | --- |
@@ -29,7 +29,7 @@ The regular build requires no Python or model downloads. For local inference ins
 | [OpenWhispr Text Edit](https://huggingface.co/OpenWhispr/openwhispr-text-edit-0.8b-GGUF) | 529 MB | English Clean with fixed instructions |
 | [SpeakoFlow Mini](https://huggingface.co/SpeakoFlow/speakoflow-mini) | 542 MB | English Clean with its published prompt |
 
-In Settings select **Clean**, then **Text / Local**, choose a model and save. Switching to Structured or Custom selects Qwen. Existing Qwen 2.5 local profiles upgrade to Qwen 3.5 when loaded. Run `py scripts/setup-local.py rewrite` once to install the new file. The old file is left on disk. The setup script verifies SpeakoFlow's published prompt and saves it beside the weights for offline use.
+In Settings select **Clean**, then **Text / Local**, choose a model and save. Switching to Structured or Custom selects Qwen. Existing Qwen 2.5 local profiles upgrade to Qwen 3.5 when loaded. Run `py scripts/setup-local.py qwen` once to install the new file. The old file is left on disk. The setup script verifies SpeakoFlow's published prompt and saves it beside the weights for offline use.
 
 Setup downloads the CPU runtime and selected weights, verifies model SHA-256 checksums and keeps them under the ignored `local/` directory. The daemon finds this directory for normal Cargo builds. For installed binaries, use setup's `--root` option and set `KOEJI_LOCAL_DIR` to that same absolute, user-controlled directory before launching the daemon. It contains an executable Python environment.
 
@@ -45,13 +45,13 @@ After building the workspace and installing models, close any running Koeji daem
 .\target\debug\koeji-daemon.exe --local parakeet --clean
 ```
 
-Focus an editor and press the configured shortcut (Ctrl+Alt+K by default) to start and stop. Replace `parakeet` with `whisper` for Whisper Base or omit `--clean` for Raw. The local flag locks both stages for this process, ignores saved model and prompt choices, and leaves saved settings untouched. The flag `--clean` selects Qwen 3.5. Replace it with `--rewriter openwhispr` or `--rewriter speakoflow` to use a specialist. Clean falls back to the expanded transcript if certain English deadline or negation words change. This check cannot catch every change of meaning.
+Focus an editor and press the configured shortcut (Ctrl+Alt+K by default) to start and stop. Replace `parakeet` with `whisper` for Whisper Base or omit `--clean` for Raw. The local flag locks both stages for this process, ignores saved model and prompt choices, and leaves saved settings untouched. With `--local`, the flag `--clean` selects OpenWhispr. Replace it with `--rewriter qwen` or `--rewriter speakoflow` to change models. Clean falls back to the expanded transcript if certain English deadline or negation words change. This check cannot catch every change of meaning.
 
 For a guided Windows test with a temporary editor, run `py scripts/local-smoke.py --speak` instead. It plays speech through your speakers and records through the default microphone. Leave the editor focused. Omit `--speak` to read the displayed sentence yourself. See [test instructions](docs/TESTING.md#local-desktop-test) for Linux and network isolation.
 
 ## Providers and rewrite profiles
 
-In Settings, choose an audio provider and model. Raw skips rewriting. Clean removes filler and false starts. Structured organizes steps or notes. Custom uses your instructions. Each rewrite mode has its own editable prompt. Choose the text provider independently and click **Save profile**. Switching providers resets that stage's draft model and URL. For example, select Groq for audio, Structured for rewrite and Gemini for text.
+In Settings, choose an audio provider and model. Raw skips rewriting. Clean removes filler and false starts. Structured organizes steps or notes. Custom uses your instructions. OpenWhispr and SpeakoFlow use fixed instructions. Other rewriters support editable prompts. Choose the text provider independently and click **Save profile**. Switching providers resets that stage's draft model and URL. For example, select Groq for audio, Structured for rewrite and Gemini for text.
 
 Use `koeji-daemon --set-key NAME` once per service. Omit NAME for Groq. Environment variables override the OS credential store.
 
@@ -85,7 +85,7 @@ On Windows, Koeji checks the window and focused control, then uses the native ca
 
 | Daemon option | Effect |
 | --- | --- |
-| `--clean` | Enable cleanup. Raw is the default. |
+| `--clean` | Enable cleanup. New profiles use local OpenWhispr. Saved provider choices are respected. Raw remains the startup default. |
 | `--model ID` | Override the selected speech model. |
 | `--clean-model ID` | Override the selected rewrite model. |
 | `--list-mics` | List input device names and exit. |

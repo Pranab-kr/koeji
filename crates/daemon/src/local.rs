@@ -162,7 +162,7 @@ mod tests {
         assert!(text.to_lowercase().contains("wednesday"));
         let start = std::time::Instant::now();
         let mut stage = Stage::new(Provider::Local, false);
-        let key = std::env::var("KOEJI_TEST_REWRITER").unwrap_or_else(|_| "rewrite".into());
+        let key = std::env::var("KOEJI_TEST_REWRITER").unwrap_or_else(|_| "openwhispr".into());
         let (_, label, file) = koeji_core::profile::REWRITERS
             .into_iter()
             .find(|row| row.0 == key)
