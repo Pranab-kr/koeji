@@ -10,6 +10,7 @@ import tkinter as tk
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--model", choices=["whisper", "parakeet"], default="parakeet")
+parser.add_argument("--rewriter", choices=["qwen", "openwhispr", "speakoflow"], default="qwen")
 parser.add_argument("--speak", action="store_true", help="play the test sentence over speakers")
 args = parser.parse_args()
 windows = os.name == "nt"
@@ -75,7 +76,7 @@ with tempfile.TemporaryDirectory() as tmp:
     entry = tk.Text(root, width=76, height=4)
     entry.pack(padx=10, pady=10)
     root.update()
-    daemon = sp.Popen([binary / ("koeji-daemon" + suffix), "--local", args.model, "--clean"],
+    daemon = sp.Popen([binary / ("koeji-daemon" + suffix), "--local", args.model, "--rewriter", args.rewriter],
                       env=env, creationflags=flags)
     ready = False
     try:

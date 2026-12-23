@@ -20,7 +20,16 @@ The regular build requires no Python or model downloads. For local inference ins
 
 - `py scripts/setup-local.py whisper` installs Whisper Base (148 MB) for speech.
 - `py scripts/setup-local.py parakeet` installs Parakeet TDT 0.6B v3 INT8 (672 MB) for speech.
-- Append `rewrite` to either command to add Qwen 2.5 0.5B Instruct (491 MB), or run `py scripts/setup-local.py rewrite` separately.
+- Append `rewrite` to either command to add Qwen 3.5 0.8B (533 MB), or run `py scripts/setup-local.py rewrite` separately.
+- For English Clean mode, optionally install `py scripts/setup-local.py openwhispr speakoflow`. Each name can also be installed separately.
+
+| Local model | Download | Supported modes |
+| --- | ---: | --- |
+| [Qwen 3.5 0.8B](https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF) | 533 MB | Clean, Structured and Custom with editable prompts |
+| [OpenWhispr Text Edit](https://huggingface.co/OpenWhispr/openwhispr-text-edit-0.8b-GGUF) | 529 MB | English Clean with fixed instructions |
+| [SpeakoFlow Mini](https://huggingface.co/SpeakoFlow/speakoflow-mini) | 542 MB | English Clean with its published prompt |
+
+In Settings select **Clean**, then **Text / Local**, choose a model and save. Switching to Structured or Custom selects Qwen. Existing Qwen 2.5 local profiles upgrade to Qwen 3.5 when loaded. Run `py scripts/setup-local.py rewrite` once to install the new file. The old file is left on disk. The setup script verifies SpeakoFlow's published prompt and saves it beside the weights for offline use.
 
 Setup downloads the CPU runtime and selected weights, verifies model SHA-256 checksums and keeps them under the ignored `local/` directory. The daemon finds this directory for normal Cargo builds. For installed binaries, use setup's `--root` option and set `KOEJI_LOCAL_DIR` to that same absolute, user-controlled directory before launching the daemon. It contains an executable Python environment.
 
@@ -36,7 +45,7 @@ After building the workspace and installing models, close any running Koeji daem
 .\target\debug\koeji-daemon.exe --local parakeet --clean
 ```
 
-Focus an editor and press the configured shortcut (Ctrl+Alt+K by default) to start and stop. Replace `parakeet` with `whisper` for Whisper Base or omit `--clean` for Raw. The local flag locks both stages for this process, ignores saved model and prompt choices, and leaves saved settings untouched. Clean uses the default prompt and falls back to the expanded transcript if certain English deadline or negation words change. This check cannot catch every change of meaning.
+Focus an editor and press the configured shortcut (Ctrl+Alt+K by default) to start and stop. Replace `parakeet` with `whisper` for Whisper Base or omit `--clean` for Raw. The local flag locks both stages for this process, ignores saved model and prompt choices, and leaves saved settings untouched. The flag `--clean` selects Qwen 3.5. Replace it with `--rewriter openwhispr` or `--rewriter speakoflow` to use a specialist. Clean falls back to the expanded transcript if certain English deadline or negation words change. This check cannot catch every change of meaning.
 
 For a guided Windows test with a temporary editor, run `py scripts/local-smoke.py --speak` instead. It plays speech through your speakers and records through the default microphone. Leave the editor focused. Omit `--speak` to read the displayed sentence yourself. See [test instructions](docs/TESTING.md#local-desktop-test) for Linux and network isolation.
 

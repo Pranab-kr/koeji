@@ -184,7 +184,8 @@ impl Dashboard {
         .child(hint(match stage.provider{
             Provider::Local if audio && stage.model==profile::PARAKEET=>"On device · Parakeet TDT v3 · 672 MB · setup-local.py parakeet",
             Provider::Local if audio=>"On device · Whisper Base · 148 MB · setup-local.py whisper",
-            Provider::Local=>"On device · Qwen 0.5B · 491 MB · setup-local.py rewrite",
+            Provider::Local if stage.specialist()=>"English cleanup only. Uses the model's fixed instructions.",
+            Provider::Local=>"Qwen 3.5 0.8B supports editable prompts and all rewrite modes.",
             Provider::Compatible=>"Sends data to the configured server.",
             _ if audio=>"Cloud · sends recorded audio.",
             _=>"Cloud · sends text for rewriting.",
@@ -193,6 +194,17 @@ impl Dashboard {
             let parakeet=stage.model==profile::PARAKEET;
             c.child(line().child(self.action(cx,"whisper","Whisper Base",if parakeet{MUTED}else{MINT},|d,_|d.editor.profile.audio=Stage::new(Provider::Local,true)))
                 .child(self.action(cx,"parakeet","Parakeet TDT v3",if parakeet{MINT}else{MUTED},|d,_|d.editor.profile.audio.model=profile::PARAKEET.into())))
+        })
+        .when(!audio && stage.provider==Provider::Local && p.mode==Mode::Clean,|c|{
+            let mut row=line();
+            for (key,label,file) in profile::REWRITERS{
+                row=row.child(self.action(cx,key,label,if stage.model==file{MINT}else{MUTED},move|d,_|{
+                    d.editor.profile.rewrite.model=file.into();
+                    d.editor.active="";
+                }));
+            }
+            let key=profile::REWRITERS.iter().find(|(_,_,file)|*file==stage.model).map(|v|v.0).unwrap_or("rewrite");
+            c.child(row).child(hint(format!("Install with scripts/setup-local.py {key}")))
         })
         .when(stage.provider!=Provider::Local, |c|c.child(self.input_box(cx,if audio{"Speech model"}else{"Text model"},&stage.model)))
         .when(stage.provider==Provider::Compatible,|c|c.child(hint("Use the full OpenAI-compatible URL for this stage. Only use a server you trust.")).child(self.input_box(cx,if audio{"Audio URL"}else{"Chat URL"},&stage.endpoint)))
@@ -213,6 +225,11 @@ impl Dashboard {
                 format!("{mode:?}"),
                 if p.mode == mode { MINT } else { MUTED },
                 move |d, _| {
+                    if matches!(mode, Mode::Structured | Mode::Custom)
+                        && d.editor.profile.rewrite.specialist()
+                    {
+                        d.editor.profile.rewrite.model = profile::QWEN.into();
+                    }
                     d.editor.profile.mode = mode;
                     d.editor.active = ""
                 },
@@ -220,7 +237,7 @@ impl Dashboard {
         }
         card().child("Transcription and rewrite").child(hint("Set credentials with koeji-daemon --set-key NAME. Use Audio or Rewrite for compatible endpoints."))
         .child(self.stage(cx,true)).child(modes)
-        .when_some(p.prompt(),|c,prompt|c.child(self.stage(cx,false)).child(self.input_box(cx,"Prompt",prompt)))
+        .when_some(p.prompt(),|c,prompt|c.child(self.stage(cx,false)).when(!p.rewrite.specialist(),|c|c.child(self.input_box(cx,"Prompt",prompt))))
         .child(line().child(self.action(cx,"save-profile","Save profile",MINT,|d,_|{
             let p=&d.editor.profile;
             d.note=match p.validate(){

@@ -19,6 +19,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut overrides = Vec::new();
     let mut simulated = false;
     let mut clean = false;
+    let mut rewriter = None;
     let mut local = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -34,6 +35,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "--hotkey" => overrides.push((arg, value()?)),
             "--mic" | "--model" | "--clean-model" => overrides.push((arg, value()?)),
             "--local" => local = Some(value()?),
+            "--rewriter" => rewriter = Some(value()?),
             "--simulate" => simulated = true,
             "--clean" => clean = true,
             "--list-mics" => return audio::list(),
@@ -58,7 +60,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "--help" => {
                 println!(
-                    "koeji-daemon {}[--local whisper|parakeet] [--mic NAME] [--model ID] [--clean] [--clean-model ID] [--simulate]\n--list-mics | --set-key [Groq|OpenAI|Gemini|Audio|Rewrite]",
+                    "koeji-daemon {}[--local whisper|parakeet] [--rewriter qwen|openwhispr|speakoflow] [--mic NAME] [--model ID] [--clean] [--clean-model ID] [--simulate]\n--list-mics | --set-key [Groq|OpenAI|Gemini|Audio|Rewrite]",
                     if cfg!(windows) {
                         "[--hotkey Ctrl+Alt+K] "
                     } else {
@@ -87,6 +89,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
         }
     };
+    if rewriter.is_some() {
+        if local.is_none() {
+            return Err("--rewriter requires --local".into());
+        }
+        clean = true;
+    }
     if clean {
         options.profile.mode = koeji_core::profile::Mode::Clean;
     }
@@ -104,8 +112,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         local::paths(&options.profile.audio, true)
             .map_err(|_| format!("Run scripts/setup-local.py {name} first"))?;
         if clean {
+            let selected = rewriter.as_deref().unwrap_or("qwen");
+            let key = if selected == "qwen" {
+                "rewrite"
+            } else {
+                selected
+            };
+            let (_, label, file) = koeji_core::profile::REWRITERS
+                .into_iter()
+                .find(|row| row.0 == key)
+                .ok_or("Expected qwen, openwhispr or speakoflow")?;
+            options.profile.rewrite.model = file.into();
+            println!("Local Clean: {label}");
             local::paths(&options.profile.rewrite, false)
-                .map_err(|_| "Run scripts/setup-local.py rewrite first")?;
+                .map_err(|_| format!("Run scripts/setup-local.py {key} first"))?;
         }
         println!("Offline only: {name}. Saved provider settings are ignored until restart.");
     }

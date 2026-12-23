@@ -97,9 +97,6 @@ pub struct Expansion {
 impl Expansion {
     // Require every marker exactly once and in order. Never scan inserted text.
     pub fn restore(&self, mut edited: &str) -> Option<String> {
-        if self.literals.is_empty() {
-            return Some(edited.to_owned());
-        }
         let mut out = String::new();
         for (index, literal) in self.literals.iter().enumerate() {
             let (before, after) = edited.split_once(&format!("[[KOEJI_{index}]]"))?;
@@ -142,6 +139,12 @@ mod tests {
         ] {
             assert_eq!(output.restore(bad), None);
         }
+    }
+    #[test]
+    fn rejects_invented_markers() {
+        let plain = Rules::default().expand("original");
+        assert_eq!(plain.restore("original [[KOEJI_1]]"), None);
+        assert_eq!(plain.restore("Original."), Some("Original.".into()));
     }
     #[test]
     fn invalid_rules() {

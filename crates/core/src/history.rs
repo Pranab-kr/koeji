@@ -320,3 +320,34 @@ fn profiles_and_rules_survive_history_clear() {
     assert_eq!(Profile::load(&db).unwrap(), p);
     assert_eq!(db.get(rules::KEY).unwrap().unwrap(), rules);
 }
+
+#[test]
+fn local_profile_upgrades_only_legacy_defaults() {
+    use crate::profile::{self, Mode, Profile, Provider, Stage};
+    let db = History::at(Path::new(":memory:"), now()).unwrap();
+    let mut p = Profile {
+        mode: Mode::Clean,
+        rewrite: Stage::new(Provider::Local, false),
+        ..Profile::default()
+    };
+    p.rewrite.model = "qwen2.5-0.5b-instruct-q4_k_m.gguf".into();
+    p.clean = "My own prompt".into();
+    db.set(profile::KEY, &serde_json::to_string(&p).unwrap())
+        .unwrap();
+    let loaded = Profile::load(&db).unwrap();
+    assert_eq!(loaded.rewrite.model, profile::QWEN);
+    assert_eq!(loaded.clean, p.clean);
+    for (_, _, model) in profile::REWRITERS {
+        p.rewrite.model = model.into();
+        if p.rewrite.specialist() {
+            p.clean.clear();
+        }
+        db.set(profile::KEY, &serde_json::to_string(&p).unwrap())
+            .unwrap();
+        assert_eq!(Profile::load(&db).unwrap(), p);
+        assert!(p.validate().is_ok());
+        p.mode = Mode::Structured;
+        assert_eq!(p.validate().is_ok(), model == profile::QWEN);
+        p.mode = Mode::Clean;
+    }
+}

@@ -29,6 +29,11 @@ pub fn paths(stage: &Stage, audio: bool) -> Result<(PathBuf, PathBuf), State> {
     } else {
         "venv/bin/python"
     });
+    if stage.model == koeji_core::profile::SPEAKOFLOW
+        && !root.join("speakoflow-prompt.txt").is_file()
+    {
+        return Err(State::LocalError);
+    }
     let model = if stage.model == PARAKEET {
         for file in ["decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"] {
             if !root.join(file).is_file() {
@@ -92,7 +97,19 @@ fn qualifiers(text: &str) -> impl Iterator<Item = String> + '_ {
 }
 
 pub async fn rewrite(stage: &Stage, text: &str, prompt: &str, mode: Mode) -> Result<String, State> {
-    let data = serde_json::json!({"prompt":crate::provider::instruction(prompt),"text":text});
+    let instruction = if mode == Mode::Clean
+        && prompt == koeji_core::profile::CLEAN
+        && !text.contains("[[KOEJI_")
+    {
+        prompt.to_owned()
+    } else {
+        crate::provider::instruction(prompt)
+    };
+    let data = serde_json::json!({
+        "prompt": instruction,
+        "text": text,
+        "clean": mode == Mode::Clean,
+    });
     let edited = run(stage, false, data.to_string().into_bytes()).await?;
     if mode == Mode::Clean && !qualifiers(text).eq(qualifiers(&edited)) {
         return Err(State::LocalError);
@@ -144,15 +161,17 @@ mod tests {
         println!("{} elapsed {:?}", speech.model, start.elapsed());
         assert!(text.to_lowercase().contains("wednesday"));
         let start = std::time::Instant::now();
-        let cleaned = rewrite(
-            &Stage::new(Provider::Local, false),
-            &text,
-            &Profile::default().clean,
-            Mode::Clean,
-        )
-        .await
-        .unwrap();
-        println!("Qwen elapsed {:?}", start.elapsed());
+        let mut stage = Stage::new(Provider::Local, false);
+        let key = std::env::var("KOEJI_TEST_REWRITER").unwrap_or_else(|_| "rewrite".into());
+        let (_, label, file) = koeji_core::profile::REWRITERS
+            .into_iter()
+            .find(|row| row.0 == key)
+            .expect("Unknown test rewriter");
+        stage.model = file.into();
+        let cleaned = rewrite(&stage, &text, &Profile::default().clean, Mode::Clean)
+            .await
+            .unwrap();
+        println!("{label} elapsed {:?}", start.elapsed());
         let cleaned = cleaned.to_lowercase();
         assert!(
             cleaned.contains("wednesday")
