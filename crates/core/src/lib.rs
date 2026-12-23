@@ -66,6 +66,7 @@ pub enum State {
     CleanupFailed,
     NoLast,
     Opening,
+    LocalError,
 }
 impl State {
     pub fn decode(value: u8) -> Option<Self> {
@@ -91,6 +92,7 @@ impl State {
             CleanupFailed,
             NoLast,
             Opening,
+            LocalError,
         ]
         .get(value as usize)
         .copied()
@@ -111,6 +113,7 @@ impl State {
         use State::*;
         match self {
             Idle => "Ready",
+            LocalError => "Check local model setup",
             Opening => "Opening microphone",
             Recording => "Recording",
             Ready => "Ready to paste",
@@ -204,7 +207,7 @@ mod tests {
         for (id, name) in Command::NAMES.iter().enumerate() {
             assert_eq!(Command::parse(name).unwrap() as usize, id);
         }
-        for i in 0..=State::Opening as u8 {
+        for i in 0..=State::LocalError as u8 {
             assert_eq!(State::decode(i).unwrap() as u8, i)
         }
         assert_eq!(State::decode(255), None);

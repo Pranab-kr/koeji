@@ -1,5 +1,6 @@
 use crate::history::History;
 use serde::{Deserialize, Serialize};
+pub const PARAKEET: &str = "parakeet-tdt-0.6b-v3";
 pub const KEY: &str = "profile";
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Provider {
@@ -7,6 +8,7 @@ pub enum Provider {
     OpenAI,
     Gemini,
     Compatible,
+    Local,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Stage {
@@ -24,12 +26,20 @@ impl Stage {
             (OpenAI, false) => "gpt-4o-mini",
             (Gemini, _) => "gemini-3.5-flash-lite",
             (Compatible, _) => "",
+            (Local, true) => "ggml-base.bin",
+            (Local, false) => "qwen2.5-0.5b-instruct-q4_k_m.gguf",
         };
         Self {
             provider,
             model: model.into(),
             endpoint: String::new(),
         }
+    }
+    pub fn valid_local(&self, audio: bool) -> bool {
+        self.provider == Provider::Local
+            && self.endpoint.is_empty()
+            && (self.model == Self::new(Provider::Local, audio).model
+                || (audio && self.model == PARAKEET))
     }
     pub fn validate(&self) -> Result<(), String> {
         if self.model.trim().is_empty() || self.model.contains(char::is_whitespace) {
@@ -97,6 +107,14 @@ impl Profile {
         }
     }
     pub fn validate(&self) -> Result<(), String> {
+        for (stage, audio) in [(&self.audio, true), (&self.rewrite, false)] {
+            if (audio || self.mode != Mode::Raw)
+                && stage.provider == Provider::Local
+                && !stage.valid_local(audio)
+            {
+                return Err("Invalid local model".into());
+            }
+        }
         self.audio.validate()?;
         if let Some(prompt) = self.prompt() {
             self.rewrite.validate()?;

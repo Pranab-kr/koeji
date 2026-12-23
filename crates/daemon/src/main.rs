@@ -3,6 +3,8 @@ mod audio;
 #[cfg(any(windows, target_os = "linux"))]
 mod desktop;
 #[cfg(any(windows, target_os = "linux"))]
+mod local;
+#[cfg(any(windows, target_os = "linux"))]
 #[cfg_attr(target_os = "linux", path = "unix_pipe.rs")]
 mod pipe;
 #[cfg(any(windows, target_os = "linux"))]

@@ -2,7 +2,7 @@
 
 Koeji is a lightweight Rust dictation app for Windows with a [Linux preview for Hyprland and KDE X11](docs/LINUX.md). Press a shortcut, speak, and get text in the active app. If the cursor was in the wrong place, recover the transcript without recording again.
 
-**Phase 4 — Snippets and rewrite profiles.** Raw sends audio to the selected transcription provider and applies local rules. Clean, Structured and Custom also send masked text to the rewrite provider. Audio stays in memory locally. Koeji stores both versions of the text for **30 days** by default.
+**Phase 5 local preview.** Choose local or remote processing independently for speech and rewriting. Raw skips the rewrite stage. Audio stays in memory locally. Koeji stores both versions of the text for **30 days** by default.
 
 ## Dashboard
 
@@ -13,6 +13,20 @@ In Settings, choose a microphone, shortcut, transcription provider and rewrite m
 Choose 7, 30, 90 or 365 days of retention. Confirming a shorter period immediately deletes older rows. **Clear all history** removes all retained text, activity and Copy last after confirmation. Settings, credentials and phrase rules and the system clipboard are preserved.
 
 The local SQLite database at `%LOCALAPPDATA%\Koeji\history.sqlite3` contains unencrypted text. The simulator uses a separate database and settings. Copy last survives daemon restarts while a retained transcript exists.
+
+## Local dictation preview
+
+The regular build requires no Python or model downloads. For local inference install Python 3 and [uv](https://docs.astral.sh/uv/), then run one setup command from the repository root. On Linux replace `py` with `python3`.
+
+- `py scripts/setup-local.py whisper` installs Whisper Base (148 MB) for speech.
+- `py scripts/setup-local.py parakeet` installs Parakeet TDT 0.6B v3 INT8 (672 MB) for speech.
+- Append `rewrite` to either command to add Qwen 2.5 0.5B Instruct (491 MB), or run `py scripts/setup-local.py rewrite` separately.
+
+Setup downloads the CPU runtime and selected weights, verifies model SHA-256 checksums and keeps them under the ignored `local/` directory. The daemon finds this directory for normal Cargo builds. For installed binaries, use setup's `--root` option and set `KOEJI_LOCAL_DIR` to that same absolute, user-controlled directory before launching the daemon. It contains an executable Python environment.
+
+In Settings choose **Audio ? Local**, pick Whisper or Parakeet, then select **Raw** for transcription only. For offline editing choose Clean, Structured or Custom and also select **Text ? Local**. Click **Save profile**. Verify both choices before recording. Selecting a cloud text provider still sends the masked transcript to it. No local stage requires a key or falls back to cloud. A missing speech model stops recording. A rewrite failure leaves the expanded text available for recovery.
+
+Each stage starts a fresh CPU process with a three-minute timeout. Input travels over stdin and the process exits after the result, releasing model memory immediately. This trades repeated startup time for low idle memory. Small models can omit words, so review rewritten text against History. See the [measurements](docs/TESTING.md#phase-5-local-preview).
 
 ## Providers and rewrite profiles
 

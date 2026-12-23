@@ -1,0 +1,139 @@
+use koeji_core::{
+    State,
+    profile::{PARAKEET, Stage},
+};
+use std::{path::PathBuf, process::Stdio, time::Duration};
+use tokio::{io::AsyncWriteExt, process::Command, time::timeout};
+
+fn root() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("KOEJI_LOCAL_DIR") {
+        return Some(path.into());
+    }
+    let exe = std::env::current_exe().ok()?;
+    let bin = exe.parent()?;
+    let root = if bin.parent()?.ends_with("target") {
+        bin.parent()?.parent()?
+    } else {
+        bin
+    };
+    Some(root.join("local"))
+}
+
+pub fn paths(stage: &Stage, audio: bool) -> Result<(PathBuf, PathBuf), State> {
+    if !stage.valid_local(audio) {
+        return Err(State::LocalError);
+    }
+    let root = root().ok_or(State::LocalError)?;
+    let python = root.join(if cfg!(windows) {
+        "venv/Scripts/python.exe"
+    } else {
+        "venv/bin/python"
+    });
+    let model = if stage.model == PARAKEET {
+        for file in ["decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"] {
+            if !root.join(file).is_file() {
+                return Err(State::LocalError);
+            }
+        }
+        root.join("encoder.int8.onnx")
+    } else {
+        root.join(&stage.model)
+    };
+    if !root.is_absolute() || !python.is_file() || !model.is_file() {
+        return Err(State::LocalError);
+    }
+    Ok((python, model))
+}
+
+pub async fn run(stage: &Stage, audio: bool, data: Vec<u8>) -> Result<String, State> {
+    let (python, model) = paths(stage, audio)?;
+    let mut cmd = Command::new(python);
+    cmd.args(["-I", "-c", include_str!("inference.py")])
+        .arg(model)
+        .kill_on_drop(true)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    cmd.creation_flags(0x08000000);
+    for name in crate::provider::SERVICES {
+        cmd.env_remove(format!("{}_API_KEY", name.to_uppercase()));
+    }
+    let output = timeout(Duration::from_secs(180), async {
+        let mut child = cmd.spawn()?;
+        child.stdin.take().unwrap().write_all(&data).await?;
+        child.wait_with_output().await
+    })
+    .await
+    .map_err(|_| State::Timeout)?
+    .map_err(|_| State::LocalError)?;
+    if !output.status.success() {
+        return Err(State::LocalError);
+    }
+    let text = String::from_utf8(output.stdout).map_err(|_| State::LocalError)?;
+    if text.trim().is_empty() {
+        return Err(State::Empty);
+    }
+    Ok(text)
+}
+
+pub async fn rewrite(stage: &Stage, text: &str, prompt: &str) -> Result<String, State> {
+    let data = serde_json::json!({"prompt":crate::provider::instruction(prompt),"text":text});
+    run(stage, false, data.to_string().into_bytes()).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use koeji_core::profile::{Profile, Provider};
+    #[test]
+    fn local_never_constructs_cloud_client() {
+        for audio in [true, false] {
+            let stage = Stage::new(Provider::Local, audio);
+            assert!(matches!(
+                crate::provider::Api::new(&stage, audio),
+                Err(State::LocalError)
+            ));
+            assert!(stage.valid_local(audio));
+            assert!(!stage.valid_local(!audio));
+        }
+        let mut stage = Stage::new(Provider::Local, true);
+        stage.model = "../unexpected.bin".into();
+        assert_eq!(paths(&stage, true), Err(State::LocalError));
+        stage.model = PARAKEET.into();
+        assert!(stage.valid_local(true));
+        assert!(!stage.valid_local(false));
+        stage.endpoint = "https://example.test".into();
+        assert!(!stage.valid_local(true));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    #[ignore = "Requires local models and synthetic Wednesday WAV"]
+    async fn local_round_trip() {
+        let mut speech = Stage::new(Provider::Local, true);
+        if std::env::var_os("KOEJI_TEST_PARAKEET").is_some() {
+            speech.model = PARAKEET.into()
+        }
+        let wav = std::fs::read(std::env::var_os("KOEJI_TEST_WAV").unwrap()).unwrap();
+        let start = std::time::Instant::now();
+        let text = run(&speech, true, wav).await.unwrap();
+        println!("{} elapsed {:?}", speech.model, start.elapsed());
+        assert!(text.to_lowercase().contains("wednesday"));
+        let start = std::time::Instant::now();
+        let cleaned = rewrite(
+            &Stage::new(Provider::Local, false),
+            &text,
+            &Profile::default().clean,
+        )
+        .await
+        .unwrap();
+        println!("Qwen elapsed {:?}", start.elapsed());
+        let cleaned = cleaned.to_lowercase();
+        assert!(
+            cleaned.contains("wednesday")
+                && cleaned.contains("meeting")
+                && cleaned.contains("morning")
+                && (cleaned.contains("10") || cleaned.contains("ten"))
+        );
+    }
+}

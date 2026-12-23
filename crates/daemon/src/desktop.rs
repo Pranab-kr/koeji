@@ -4,7 +4,7 @@ use crate::{
     provider::{self, Api},
 };
 use koeji_core::history::{History, Transcript, now};
-use koeji_core::profile::{Mode, Profile};
+use koeji_core::profile::{Mode, Profile, Provider};
 use koeji_core::rules::{self, Expansion, Rules};
 
 use koeji_core::{Command, SAMPLE, Session, Snapshot, State};
@@ -157,7 +157,11 @@ impl App {
                 return Err(State::MicError);
             }
             opt.profile.validate().map_err(|_| State::Rejected)?;
-            provider::key(opt.profile.audio.provider, true)?;
+            if opt.profile.audio.provider == Provider::Local {
+                crate::local::paths(&opt.profile.audio, true)?;
+            } else {
+                provider::key(opt.profile.audio.provider, true)?;
+            }
             self.recording = Some(Recording::open(opt.mic.as_deref())?);
         }
         self.started = Some(Instant::now());
@@ -181,17 +185,25 @@ impl App {
         }
         let capture = self.recording.take().ok_or(State::MicError)?;
         let wav = capture.finish()?;
-        let api = Api::new(&opt.profile.audio, true)?;
+        let audio = opt.profile.audio.clone();
         let stage = opt.profile.rewrite.clone();
         let clean = opt.profile.prompt().map(str::to_owned);
         let rules = std::mem::take(&mut self.rules);
         self.session.state = State::Transcribing;
         self.job = Some(tokio::spawn(async move {
             let result = async {
-                let raw = api.transcribe(wav).await?;
+                let raw = if audio.provider == Provider::Local {
+                    crate::local::run(&audio, true, wav).await?
+                } else {
+                    Api::new(&audio, true)?.transcribe(wav).await?
+                };
                 let (text, failed) = rewrite(rules.expand(&raw), clean, async |text, prompt| {
                     let _ = tx.send(Event::Cleaning(id));
-                    Api::new(&stage, false)?.clean(text, prompt).await
+                    if stage.provider == Provider::Local {
+                        crate::local::rewrite(&stage, text, prompt).await
+                    } else {
+                        Api::new(&stage, false)?.clean(text, prompt).await
+                    }
                 })
                 .await;
                 Ok((raw, text, failed))

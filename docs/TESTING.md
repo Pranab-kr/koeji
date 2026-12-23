@@ -80,3 +80,29 @@ Use release builds on the same machine. Record the process tree, measurement too
 Windows workspace build, formatting and strict Clippy passed. The test suite passed 17 tests, with microphone, clipboard and live Groq tests ignored. The Windows simulator smoke check opened and closed the dashboard and cycled the pill twice. Local HTTP tests used synthetic requests for Groq to Gemini, Gemini to OpenAI, OpenAI to compatible and compatible to Groq. They checked masking and exact multiline restoration. No external provider was called.
 
 For manual acceptance, add a multiline signature in Settings and try a duplicate with changed case. Save a dictionary correction, check the preview and reopen Settings. Dictate steps with the signature in each mode. Compare original and final text in History. Test a custom prompt and a missing rewrite key. Check that recovery uses expanded text. Repeat on Linux. Live provider compatibility, interactive editing and physical recording remain manual checks.
+
+## Phase 5 local preview
+
+Windows CPU test on an Intel i5-11400H with a synthetic 3.8-second English meeting request. Each measurement includes interpreter and model startup. One run per stage, with worker-tree working sets sampled approximately every 15 ms. Values are approximate, not performance targets.
+
+| Stage | Model files | Elapsed | Peak sampled working set |
+| --- | ---: | ---: | ---: |
+| Whisper Base | 148 MB | 3.78 s | 357 MiB |
+| Parakeet TDT v3 INT8 | 672 MB | 3.63 s | 836 MiB |
+| Qwen 2.5 0.5B Q4_K_M | 491 MB | 1.01 s | 559 MiB |
+
+Both speech workers returned the same sentence. The isolated Qwen measurement used a short filler-removal instruction and lost the meeting request. Use the full Clean prompt and check the original transcript. Workers exited after each stage. Inference uses local files and rejects Python socket connections. This test did not disable the machine's networking.
+
+To repeat, install the three models with `py scripts/setup-local.py whisper parakeet rewrite`. Generate the synthetic WAV using the System.Speech block above, skipping the live Groq command. From PowerShell run
+
+```powershell
+$env:KOEJI_LOCAL_DIR = "$PWD/local"
+Remove-Item Env:KOEJI_TEST_PARAKEET -ErrorAction SilentlyContinue
+cargo test --locked -p koeji-daemon local_round_trip -- --ignored --nocapture
+$env:KOEJI_TEST_PARAKEET = "1"
+cargo test --locked -p koeji-daemon local_round_trip -- --ignored --nocapture
+```
+
+Manual acceptance still needs a disconnected microphone-to-editor run, cancellation during inference, and Linux desktop verification.
+
+Both daemon round trips preserved the meeting, Wednesday, time and morning with the default Clean prompt. A separate cloud-only startup with a nonexistent local directory reached Idle at 12.93 MiB. The only child was the Windows console host.

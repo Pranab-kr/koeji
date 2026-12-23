@@ -156,13 +156,14 @@ impl Dashboard {
             Provider::OpenAI,
             Provider::Gemini,
             Provider::Compatible,
+            Provider::Local,
         ]
         .into_iter()
         .enumerate()
         {
             providers = providers.child(self.action(
                 cx,
-                ("provider", i + 4 * usize::from(audio)),
+                ("provider", i + 5 * usize::from(audio)),
                 format!("{choice:?}"),
                 if stage.provider == choice {
                     MINT
@@ -180,7 +181,20 @@ impl Dashboard {
             ))
         }
         div().flex().flex_col().gap_2().child(providers)
-        .child(self.input_box(cx,if audio{"Speech model"}else{"Text model"},&stage.model))
+        .child(hint(match stage.provider{
+            Provider::Local if audio && stage.model==profile::PARAKEET=>"On device · Parakeet TDT v3 · 672 MB · setup-local.py parakeet",
+            Provider::Local if audio=>"On device · Whisper Base · 148 MB · setup-local.py whisper",
+            Provider::Local=>"On device · Qwen 0.5B · 491 MB · setup-local.py rewrite",
+            Provider::Compatible=>"Sends data to the configured server.",
+            _ if audio=>"Cloud · sends recorded audio.",
+            _=>"Cloud · sends text for rewriting.",
+        }))
+        .when(audio && stage.provider==Provider::Local,|c|{
+            let parakeet=stage.model==profile::PARAKEET;
+            c.child(line().child(self.action(cx,"whisper","Whisper Base",if parakeet{MUTED}else{MINT},|d,_|d.editor.profile.audio=Stage::new(Provider::Local,true)))
+                .child(self.action(cx,"parakeet","Parakeet TDT v3",if parakeet{MINT}else{MUTED},|d,_|d.editor.profile.audio.model=profile::PARAKEET.into())))
+        })
+        .when(stage.provider!=Provider::Local, |c|c.child(self.input_box(cx,if audio{"Speech model"}else{"Text model"},&stage.model)))
         .when(stage.provider==Provider::Compatible,|c|c.child(hint("Use the full OpenAI-compatible URL for this stage. Only use a server you trust.")).child(self.input_box(cx,if audio{"Audio URL"}else{"Chat URL"},&stage.endpoint)))
     }
     pub(super) fn providers(&self, cx: &mut Context<Self>) -> Div {
