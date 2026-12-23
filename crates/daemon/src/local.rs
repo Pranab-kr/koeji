@@ -1,6 +1,6 @@
 use koeji_core::{
     State,
-    profile::{PARAKEET, Stage},
+    profile::{Mode, PARAKEET, Stage},
 };
 use std::{path::PathBuf, process::Stdio, time::Duration};
 use tokio::{io::AsyncWriteExt, process::Command, time::timeout};
@@ -77,15 +77,39 @@ pub async fn run(stage: &Stage, audio: bool, data: Vec<u8>) -> Result<String, St
     Ok(text)
 }
 
-pub async fn rewrite(stage: &Stage, text: &str, prompt: &str) -> Result<String, State> {
+// Small local models sometimes paraphrase even when told to correct punctuation.
+// Preserve the order of explicit English deadline qualifiers and negations.
+fn qualifiers(text: &str) -> impl Iterator<Item = String> + '_ {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .map(str::to_ascii_lowercase)
+        .filter(|s| {
+            matches!(
+                s.as_str(),
+                "by" | "before" | "after" | "until" | "within" | "not" | "never" | "without"
+            )
+        })
+}
+
+pub async fn rewrite(stage: &Stage, text: &str, prompt: &str, mode: Mode) -> Result<String, State> {
     let data = serde_json::json!({"prompt":crate::provider::instruction(prompt),"text":text});
-    run(stage, false, data.to_string().into_bytes()).await
+    let edited = run(stage, false, data.to_string().into_bytes()).await?;
+    if mode == Mode::Clean && !qualifiers(text).eq(qualifiers(&edited)) {
+        return Err(State::LocalError);
+    }
+    Ok(edited)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use koeji_core::profile::{Profile, Provider};
+    #[test]
+    fn clean_detects_changed_deadlines_and_negation() {
+        assert!(!qualifiers("Send by Monday").eq(qualifiers("Send on Monday")));
+        assert!(!qualifiers("Do not ship").eq(qualifiers("Do ship")));
+        assert!(qualifiers("By Monday, before noon").eq(qualifiers("by Monday before noon.")));
+    }
     #[test]
     fn local_never_constructs_cloud_client() {
         for audio in [true, false] {
@@ -124,6 +148,7 @@ mod tests {
             &Stage::new(Provider::Local, false),
             &text,
             &Profile::default().clean,
+            Mode::Clean,
         )
         .await
         .unwrap();

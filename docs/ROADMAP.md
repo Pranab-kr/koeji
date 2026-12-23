@@ -1,6 +1,6 @@
 # Development roadmap
 
-**Phase 5 — Local operation preview.** The [verification log](TESTING.md) covers Windows delivery, simulator checks and pending Linux desktop checks.
+**Phase 5 — Local operation.** The [verification log](TESTING.md) covers Windows delivery, simulator checks and pending Linux desktop checks.
 
 ## Phase 0 — Prove the desktop basics
 
@@ -53,8 +53,8 @@
 
 - [x] Evaluate an optional local speech backend and a small local rewrite model. Document setup, model size and hardware measurements.
 - [x] Load only selected models, unload after inactivity and make cloud use explicit per stage.
-
-- [ ] Verify physical recording through paste with networking disabled and repeat on Linux.
+- [x] Verify Windows microphone capture, cancellation during inference, local rewrite, editor paste and model unload with both speech engines.
+- [ ] Repeat with external networking disabled on Windows and Linux. See the [desktop test](TESTING.md#local-desktop-test).
 
 **Demo** — With external networking disabled, complete a local recording, rewrite and paste. Verify cloud-only startup loads no model and measure memory after local unload.
 

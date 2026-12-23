@@ -24,9 +24,21 @@ The regular build requires no Python or model downloads. For local inference ins
 
 Setup downloads the CPU runtime and selected weights, verifies model SHA-256 checksums and keeps them under the ignored `local/` directory. The daemon finds this directory for normal Cargo builds. For installed binaries, use setup's `--root` option and set `KOEJI_LOCAL_DIR` to that same absolute, user-controlled directory before launching the daemon. It contains an executable Python environment.
 
-In Settings choose **Audio ? Local**, pick Whisper or Parakeet, then select **Raw** for transcription only. For offline editing choose Clean, Structured or Custom and also select **Text ? Local**. Click **Save profile**. Verify both choices before recording. Selecting a cloud text provider still sends the masked transcript to it. No local stage requires a key or falls back to cloud. A missing speech model stops recording. A rewrite failure leaves the expanded text available for recovery.
+In Settings choose **Audio / Local**, pick Whisper or Parakeet, then select **Raw** for transcription only. For offline editing choose Clean, Structured or Custom and also select **Text / Local**. Click **Save profile**. Verify both choices before recording. Selecting a cloud text provider still sends the masked transcript to it. No local stage requires a key or falls back to cloud. A missing speech model stops recording. A rewrite failure leaves the expanded text available for recovery.
 
 Each stage starts a fresh CPU process with a three-minute timeout. Input travels over stdin and the process exits after the result, releasing model memory immediately. This trades repeated startup time for low idle memory. Small models can omit words, so review rewritten text against History. See the [measurements](docs/TESTING.md#phase-5-local-preview).
+
+### Try local dictation
+
+After building the workspace and installing models, close any running Koeji daemon. From the project root run
+
+```powershell
+.\target\debug\koeji-daemon.exe --local parakeet --clean
+```
+
+Focus an editor and press the configured shortcut (Ctrl+Alt+K by default) to start and stop. Replace `parakeet` with `whisper` for Whisper Base or omit `--clean` for Raw. The local flag locks both stages for this process, ignores saved model and prompt choices, and leaves saved settings untouched. Clean uses the default prompt and falls back to the expanded transcript if certain English deadline or negation words change. This check cannot catch every change of meaning.
+
+For a guided Windows test with a temporary editor, run `py scripts/local-smoke.py --speak` instead. It plays speech through your speakers and records through the default microphone. Leave the editor focused. Omit `--speak` to read the displayed sentence yourself. See [test instructions](docs/TESTING.md#local-desktop-test) for Linux and network isolation.
 
 ## Providers and rewrite profiles
 

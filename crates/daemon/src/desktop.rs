@@ -23,8 +23,31 @@ pub struct Options {
     pub simulated: bool,
     pub mic: Option<String>,
     pub profile: Profile,
+    pub offline: bool,
 }
 impl Options {
+    pub fn force_local(&mut self, name: &str, clean: bool) -> Result<(), String> {
+        use koeji_core::profile::{PARAKEET, Stage};
+        let mut audio = Stage::new(Provider::Local, true);
+        match name {
+            "parakeet" => audio.model = PARAKEET.into(),
+            "whisper" => {}
+            _ => return Err("Choose --local whisper or --local parakeet".into()),
+        }
+        self.profile = Profile {
+            audio,
+            rewrite: Stage::new(Provider::Local, false),
+            mode: if clean { Mode::Clean } else { Mode::Raw },
+            ..Profile::default()
+        };
+        self.offline = true;
+        Ok(())
+    }
+    fn refresh_profile(&mut self, saved: &Options, next: &Options) {
+        if !self.offline && saved.profile != next.profile {
+            self.profile = next.profile.clone()
+        }
+    }
     pub fn load(&mut self, db: &History) -> Result<(), String> {
         let get = |key| db.get(key).ok().flatten();
         if let Some(value) = get("shortcut") {
@@ -42,6 +65,7 @@ impl Default for Options {
             simulated: false,
             mic: None,
             profile: Profile::default(),
+            offline: false,
         }
     }
 }
@@ -187,6 +211,7 @@ impl App {
         let wav = capture.finish()?;
         let audio = opt.profile.audio.clone();
         let stage = opt.profile.rewrite.clone();
+        let mode = opt.profile.mode;
         let clean = opt.profile.prompt().map(str::to_owned);
         let rules = std::mem::take(&mut self.rules);
         self.session.state = State::Transcribing;
@@ -200,7 +225,7 @@ impl App {
                 let (text, failed) = rewrite(rules.expand(&raw), clean, async |text, prompt| {
                     let _ = tx.send(Event::Cleaning(id));
                     if stage.provider == Provider::Local {
-                        crate::local::rewrite(&stage, text, prompt).await
+                        crate::local::rewrite(&stage, text, prompt, mode).await
                     } else {
                         Api::new(&stage, false)?.clean(text, prompt).await
                     }
@@ -401,9 +426,7 @@ pub async fn run(mut opt: Options, db: Option<History>) -> Result<(), Box<dyn st
                 if saved.mic != next.mic {
                     opt.mic = next.mic.clone()
                 }
-                if saved.profile != next.profile {
-                    opt.profile = next.profile.clone();
-                }
+                opt.refresh_profile(&saved, &next);
                 saved = next;
             } else {
                 revision = None;
@@ -481,4 +504,20 @@ pub async fn run(mut opt: Options, db: Option<History>) -> Result<(), Box<dyn st
         }
     }
     Ok(())
+}
+
+#[test]
+fn offline_override_survives_settings_changes() {
+    let saved = Options::default();
+    let mut next = saved.clone();
+    next.profile.mode = Mode::Structured;
+    let mut opt = saved.clone();
+    assert!(opt.force_local("unknown", true).is_err());
+    for (name, clean) in [("whisper", false), ("parakeet", true)] {
+        opt.force_local(name, clean).unwrap();
+        opt.refresh_profile(&saved, &next);
+        assert!(opt.profile.audio.valid_local(true));
+        assert!(opt.profile.rewrite.valid_local(false));
+        assert_eq!(opt.profile.prompt().is_some(), clean);
+    }
 }

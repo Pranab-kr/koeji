@@ -19,6 +19,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut overrides = Vec::new();
     let mut simulated = false;
     let mut clean = false;
+    let mut local = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         let mut value = || {
@@ -32,6 +33,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             #[cfg(windows)]
             "--hotkey" => overrides.push((arg, value()?)),
             "--mic" | "--model" | "--clean-model" => overrides.push((arg, value()?)),
+            "--local" => local = Some(value()?),
             "--simulate" => simulated = true,
             "--clean" => clean = true,
             "--list-mics" => return audio::list(),
@@ -56,7 +58,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "--help" => {
                 println!(
-                    "koeji-daemon {}[--mic NAME] [--model ID] [--clean] [--clean-model ID] [--simulate]\n--list-mics | --set-key [Groq|OpenAI|Gemini|Audio|Rewrite]",
+                    "koeji-daemon {}[--local whisper|parakeet] [--mic NAME] [--model ID] [--clean] [--clean-model ID] [--simulate]\n--list-mics | --set-key [Groq|OpenAI|Gemini|Audio|Rewrite]",
                     if cfg!(windows) {
                         "[--hotkey Ctrl+Alt+K] "
                     } else {
@@ -87,6 +89,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     if clean {
         options.profile.mode = koeji_core::profile::Mode::Clean;
+    }
+    if let Some(name) = local {
+        if simulated
+            || overrides
+                .iter()
+                .any(|(flag, _)| matches!(flag.as_str(), "--model" | "--clean-model"))
+        {
+            return Err(
+                "--local cannot be combined with --simulate, --model or --clean-model".into(),
+            );
+        }
+        options.force_local(&name, clean)?;
+        local::paths(&options.profile.audio, true)
+            .map_err(|_| format!("Run scripts/setup-local.py {name} first"))?;
+        if clean {
+            local::paths(&options.profile.rewrite, false)
+                .map_err(|_| "Run scripts/setup-local.py rewrite first")?;
+        }
+        println!("Offline only: {name}. Saved provider settings are ignored until restart.");
     }
     for (flag, value) in overrides {
         match flag.as_str() {

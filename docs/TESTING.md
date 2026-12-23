@@ -103,6 +103,28 @@ $env:KOEJI_TEST_PARAKEET = "1"
 cargo test --locked -p koeji-daemon local_round_trip -- --ignored --nocapture
 ```
 
-Manual acceptance still needs a disconnected microphone-to-editor run, cancellation during inference, and Linux desktop verification.
+The local desktop test below covers cancellation and physical microphone capture.
 
 Both daemon round trips preserved the meeting, Wednesday, time and morning with the default Clean prompt. A separate cloud-only startup with a nonexistent local directory reached Idle at 12.93 MiB. The only child was the Windows console host.
+
+### Local desktop test
+
+Build with `cargo build --workspace --locked` and install the speech engine and Qwen before disconnecting. Close other Koeji instances. The script needs Python with Tk, an unlocked desktop, the default microphone and clipboard access. It creates a temporary history database and editor, cancels one in-flight transcription, and then verifies exactly one saved local result, the meeting details and the precise pasted text. The normal clipboard restoration path runs. Keep the test editor focused.
+
+Windows PowerShell with speakers and microphone enabled
+
+```powershell
+py scripts/local-smoke.py --speak
+py scripts/local-smoke.py --model whisper --speak
+```
+
+For Linux, run from a desktop session with Python Tk, the desktop delivery tools and unprivileged user/network namespaces enabled. Read the sentence during the second recording. The namespace command isolates the test and its children from external networking without changing the host network. If namespaces are unavailable, disconnect externally and run the Python command directly. Desktop audio, display and clipboard services must be accessible over local sockets.
+
+```sh
+unshare --user --map-current-user --net python3 scripts/local-smoke.py --model parakeet
+unshare --user --map-current-user --net python3 scripts/local-smoke.py --model whisper
+```
+
+Windows testing used the Realtek microphone and locally synthesized speech. Both speech engines passed with Qwen Clean. No internet sockets were observed in sampled daemon or inference-worker processes. The workers exited, and the daemon was about 16.7 MiB after unloading. Wi-Fi was enabled. Disconnected-host and Linux desktop tests remain outstanding.
+
+Additional Clean checks found that Qwen retained a spoken self-correction and changed a deadline from "by Monday" to "on Monday". Local Clean now rejects changes to selected English deadline and negation words and uses the existing rewrite failure recovery. Check the original for other meaning changes.
