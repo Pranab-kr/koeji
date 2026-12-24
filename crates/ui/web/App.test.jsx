@@ -200,3 +200,39 @@ it("shows held modifiers, captures a shortcut and releases capture after saving"
   });
   expect(invoke).toHaveBeenCalledWith("capture_shortcut", { enabled: false });
 });
+
+it("pauses status polling while hidden and resumes when visible", async () => {
+  await screen.findByText("Change model");
+  vi.useFakeTimers();
+  let hidden = false;
+  Object.defineProperty(document, "hidden", {
+    configurable: true,
+    get: () => hidden,
+  });
+  try {
+    const polls = () =>
+      invoke.mock.calls.filter(
+        ([name, args]) => name === "control" && args?.action === "status",
+      ).length;
+    hidden = true;
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    const afterHide = polls();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10000);
+    });
+    expect(polls()).toBe(afterHide);
+    hidden = false;
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      await Promise.resolve();
+    });
+    expect(polls()).toBe(afterHide + 1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(900);
+    });
+    expect(polls()).toBeGreaterThanOrEqual(afterHide + 2);
+  } finally {
+    delete document.hidden;
+    vi.useRealTimers();
+  }
+});

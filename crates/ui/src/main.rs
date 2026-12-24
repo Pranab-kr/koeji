@@ -5,9 +5,16 @@ mod settings;
 mod system;
 use koeji_core::{Command, ipc};
 use serde_json::{Value, json};
-use std::{process::ExitCode, sync::Mutex};
+use std::{
+    process::ExitCode,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 use tauri::{
-    AppHandle, Manager,
+    AppHandle, Manager, RunEvent, WebviewWindow, WebviewWindowBuilder,
     menu::MenuBuilder,
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
@@ -15,12 +22,58 @@ use tauri::{
 #[derive(Default)]
 struct Notice(Mutex<String>);
 
+#[derive(Default)]
+struct Opening(AtomicBool);
+
+struct OpeningGuard(AppHandle);
+impl Drop for OpeningGuard {
+    fn drop(&mut self) {
+        self.0.state::<Opening>().0.store(false, Ordering::Release);
+    }
+}
+
+fn focus(window: &WebviewWindow) {
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
 fn open(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
+        focus(&w);
+        return;
     }
+    if app
+        .state::<Opening>()
+        .0
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
+    let app = app.clone();
+    // Create the WebView2 window off the event loop thread to avoid a Windows deadlock.
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = OpeningGuard(app.clone());
+        let Some(config) = app.config().app.windows.first().cloned() else {
+            return;
+        };
+        for attempt in 0..2 {
+            if let Some(w) = app.get_webview_window("main") {
+                focus(&w);
+                return;
+            }
+            if let Ok(builder) = WebviewWindowBuilder::from_config(&app, &config)
+                && let Ok(w) = builder.build()
+            {
+                focus(&w);
+                return;
+            }
+            if attempt == 0 {
+                std::thread::sleep(Duration::from_millis(250));
+            }
+        }
+    });
 }
 fn dispatch(app: &AppHandle, id: &str) {
     if id == "open" {
@@ -88,6 +141,7 @@ fn main() -> ExitCode {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| open(app)))
         .manage(Notice::default())
+        .manage(Opening::default())
         .manage(shortcuts::Binding::default())
         .invoke_handler(tauri::generate_handler![
             control,
@@ -103,12 +157,18 @@ fn main() -> ExitCode {
             system::open_guide,
             settings::models
         ])
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::CloseRequested { api, .. } => {
                 shortcuts::capture_shortcut(window.app_handle().clone(), false);
-                let _ = window.hide();
+                if installer::active() {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
             }
+            tauri::WindowEvent::Destroyed => {
+                shortcuts::capture_shortcut(window.app_handle().clone(), false);
+            }
+            _ => {}
         })
         .setup(move |app| {
             let menu = MenuBuilder::new(app)
@@ -155,7 +215,14 @@ fn main() -> ExitCode {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("Cannot launch Koeji");
+        .build(tauri::generate_context!())
+        .expect("Cannot launch Koeji")
+        .run(|_app, event| {
+            if let RunEvent::ExitRequested { api, code, .. } = event
+                && code.is_none()
+            {
+                api.prevent_exit();
+            }
+        });
     ExitCode::SUCCESS
 }

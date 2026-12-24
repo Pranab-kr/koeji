@@ -260,26 +260,33 @@ export default function App() {
   );
   useEffect(() => {
     let stopped = false,
-      t;
+      t,
+      run = 0;
     async function poll() {
-      const s = document.hidden ? null : await action("status");
-      if (!stopped)
-        t = setTimeout(
-          poll,
-          document.hidden ? 2000 : s?.state === "Recording" ? 180 : 850,
-        );
+      const id = ++run;
+      clearTimeout(t);
+      t = undefined;
+      if (stopped || document.hidden) return;
+      const s = await action("status");
+      if (!stopped && !document.hidden && id === run)
+        t = setTimeout(poll, s?.state === "Recording" ? 180 : 850);
     }
     function visible() {
-      if (!document.hidden) {
-        action("status");
+      if (document.hidden) {
+        run++;
+        clearTimeout(t);
+        t = undefined;
+      } else {
+        poll();
         checkTools();
         refresh((n) => n + 1);
       }
     }
-    poll();
+    if (!document.hidden) poll();
     document.addEventListener("visibilitychange", visible);
     return () => {
       stopped = true;
+      run++;
       clearTimeout(t);
       clearTimeout(timer.current);
       document.removeEventListener("visibilitychange", visible);

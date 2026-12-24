@@ -6,6 +6,7 @@ use std::{
     io::Cursor,
     path::{Path, PathBuf},
     process::Stdio,
+    sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
 use tauri::ipc::Channel;
@@ -18,6 +19,18 @@ use tokio::{
 
 const SCRIPT: &str = include_str!("../../../scripts/setup-local.py");
 static INSTALL: Mutex<()> = Mutex::const_new(());
+static ACTIVE: AtomicBool = AtomicBool::new(false);
+
+struct ActiveGuard;
+impl Drop for ActiveGuard {
+    fn drop(&mut self) {
+        ACTIVE.store(false, Ordering::Release);
+    }
+}
+
+pub fn active() -> bool {
+    ACTIVE.load(Ordering::Acquire)
+}
 
 // Pinned PyPI uv wheels. Verify before extracting the single executable.
 #[cfg(windows)]
@@ -220,6 +233,8 @@ pub async fn prepare(profile: &Profile, progress: Channel<String>) -> Result<(),
     let _lock = INSTALL
         .try_lock()
         .map_err(|_| "Local setup is already running.")?;
+    ACTIVE.store(true, Ordering::Release);
+    let _active = ActiveGuard;
     let root = local::root()
         .filter(|p| p.is_absolute())
         .ok_or("Choose an absolute KOEJI_LOCAL_DIR or restore your user data folder.")?;
@@ -258,6 +273,17 @@ mod tests {
     #[test]
     fn rejects_corrupt_installer() {
         assert!(extract_uv(b"bad download", Path::new(".")).is_err());
+    }
+
+    #[test]
+    fn active_guard_clears_flag_on_drop() {
+        assert!(!active());
+        {
+            ACTIVE.store(true, Ordering::Release);
+            let _guard = ActiveGuard;
+            assert!(active());
+        }
+        assert!(!active());
     }
 
     #[test]

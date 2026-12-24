@@ -2,7 +2,7 @@
 
 ## Decisions and experiments
 
-The desktop build ships a single executable. Tauri owns the dashboard, single-instance activation and tray. Closing the window hides it. Quit requests daemon shutdown over IPC. The same executable accepts CLI commands and runs the non-activating GPUI overlay in a temporary process.
+The desktop build ships a single executable. Tauri owns the dashboard, single-instance activation and tray. Closing the window unloads the dashboard webview to keep background memory low (falling back to hiding while a local model installation is running) and recreates it on reopen. Quit requests daemon shutdown over IPC. The same executable accepts CLI commands and runs the non-activating GPUI overlay in a temporary process.
 
 ## Components
 
