@@ -23,7 +23,7 @@ depends=(
     'vulkan-icd-loader'
     'wayland'
 )
-makedepends=('cargo' 'pkgconf')
+makedepends=('cargo' 'pkgconf' 'nodejs' 'npm')
 optdepends=(
     'python: optional local model setup'
     'uv: optional local model setup'
@@ -42,6 +42,7 @@ prepare() {
     local root="${KOEJI_SRC:-$startdir/../..}"
     cd "$root"
     export RUSTUP_TOOLCHAIN=stable
+    npm ci --prefix crates/ui
     cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
 }
 

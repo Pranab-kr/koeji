@@ -1,5 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod desktop;
+mod installer;
 mod settings;
 mod system;
 use koeji_core::{Command, ipc};

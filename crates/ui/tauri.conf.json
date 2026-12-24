@@ -2,7 +2,7 @@
   "productName": "Koeji",
   "identifier": "app.koeji.desktop",
   "version": "0.1.0",
-  "build": { "frontendDist": "web" },
+  "build": { "frontendDist": "dist" },
   "app": {
     "withGlobalTauri": true,
     "windows": [

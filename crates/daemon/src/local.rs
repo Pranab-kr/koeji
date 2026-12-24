@@ -5,7 +5,7 @@ use koeji_core::{
 use std::{path::PathBuf, process::Stdio, time::Duration};
 use tokio::{io::AsyncWriteExt, process::Command, time::timeout};
 
-fn root() -> Option<PathBuf> {
+pub fn root() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("KOEJI_LOCAL_DIR") {
         return Some(path.into());
     }
@@ -16,7 +16,29 @@ fn root() -> Option<PathBuf> {
     } else {
         bin
     };
-    Some(root.join("local"))
+    // Keep existing portable installs. New installs also work under /usr/bin
+    // and survive replacing the application directory on upgrade.
+    let portable = root.join("local");
+    if portable.join("venv").is_dir() {
+        return Some(portable);
+    }
+    #[cfg(windows)]
+    let data = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Koeji");
+    #[cfg(target_os = "linux")]
+    let data = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/share")))?
+        .join("koeji");
+    Some(data.join("local"))
+}
+
+pub fn interpreter(root: &std::path::Path) -> PathBuf {
+    root.join(if cfg!(windows) {
+        "venv/Scripts/python.exe"
+    } else {
+        "venv/bin/python"
+    })
 }
 
 pub fn paths(stage: &Stage, audio: bool) -> Result<(PathBuf, PathBuf), State> {
@@ -24,11 +46,7 @@ pub fn paths(stage: &Stage, audio: bool) -> Result<(PathBuf, PathBuf), State> {
         return Err(State::LocalError);
     }
     let root = root().ok_or(State::LocalError)?;
-    let python = root.join(if cfg!(windows) {
-        "venv/Scripts/python.exe"
-    } else {
-        "venv/bin/python"
-    });
+    let python = interpreter(&root);
     if stage.model == koeji_core::profile::SPEAKOFLOW
         && !root.join("speakoflow-prompt.txt").is_file()
     {

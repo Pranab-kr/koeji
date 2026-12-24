@@ -14,7 +14,7 @@ jobs:
     steps:
       - name: Install build dependencies
         run: |
-          pacman -Syu --noconfirm --needed base-devel git rustup pkgconf \
+          pacman -Syu --noconfirm --needed base-devel git rustup pkgconf nodejs npm \
             webkit2gtk-4.1 libayatana-appindicator alsa-lib fontconfig freetype2 libxkbcommon libxkbcommon-x11 \
             libxcb libx11 wayland vulkan-icd-loader
           rustup default stable

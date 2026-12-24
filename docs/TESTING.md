@@ -2,7 +2,7 @@
 
 ## Phase 0 simulator
 
-Build with `cargo build --locked --workspace`, close Koeji, then run `.\scripts\smoke.ps1 -IdleSeconds 3` on Windows. The script starts a daemon, opens and closes the dashboard, runs two simulated sessions via CLI, checks the mouse activation response and waits for each pill to exit. It never requests Copy or Retry.
+Install Node.js 24 and run `npm ci --prefix crates/ui` before the first build. Run `npm test --prefix crates/ui` for the React settings tests. Build with `cargo build --locked --workspace`, close Koeji, then run `.\scripts\smoke.ps1 -IdleSeconds 3` on Windows. The script starts a daemon, opens and closes the dashboard, runs two simulated sessions via CLI, checks the mouse activation response and waits for each pill to exit. It never requests Copy or Retry.
 
 On 2026-12-23 the Windows x64 development build passed this check with `-Hotkey Ctrl+Shift+Alt+J`. PowerShell WorkingSet64 divided by 1 MiB after three seconds measured 6.52 MiB for the daemon at startup, 67.54 MiB additional for the open dashboard, 6.52 MiB total after dashboard closure and 6.83 MiB after both pill cycles. These short samples do not establish a release memory budget. Separate probes confirmed duplicate daemon rejection, shortcut conflict reporting and failed Retry with no foreground target.
 
@@ -75,11 +75,39 @@ On Hyprland, test compositor bindings with the paste helper present and absent. 
 
 Use release builds on the same machine. Record the process tree, measurement tool and metric. Measure idle memory and CPU after one minute, peak recording memory, stop-to-text latency and memory one minute after closing the dashboard. Repeat after 20 sessions to identify growth. Separate cloud-only runs from local inference and report model load and unload times. Set performance budgets after collecting the first baseline.
 
+### React and vanilla dashboard comparison
+
+Windows 11, Core i5-11400H, 16 GB RAM, WebView2 159.0.4402.78. One instrumented release executable embedded both the vanilla assets from `318d43b` and the production React bundle. Both used the same current Rust backend, separate simulator and WebView2 profiles, empty history and an offscreen 1040 × 740 dashboard with background throttling disabled. The test excluded one warm-up per version, then alternated which version started first in 12 pairs.
+
+| Median of 12 warm starts | Vanilla | React |
+| --- | ---: | ---: |
+| Launch to ready | 513 ms | 535 ms |
+| Navigation to ready | 104 ms | 123 ms |
+| Private resident memory after 3 s | 122.0 MiB | 123.6 MiB |
+| Private committed memory after 3 s | 188.8 MiB | 191.3 MiB |
+
+Launch time starts immediately before process creation. The frontend signaled readiness after the simulator connected, the engine label appeared, the start button was enabled and two animation frames elapsed. This measures dashboard readiness, not microphone startup. Launch times overlapped, with one React run at 996 ms. The median within-pair launch difference was 11 ms. This comparison includes differences in dashboard behavior as well as the framework.
+
+Memory covers the app and its six children. For each launch, psutil 7.2.2 sampled the process tree three times 100 ms apart. Use the median sum of unique resident bytes (USS) to avoid counting shared pages multiple times. One additional 60-second idle check per version measured 110.1 MiB vanilla and 109.5 MiB React. That single pair does not establish a sustained difference.
+
+### Quiet speech display check
+
+Replayed the three synthetic sentences from the audio trials at 100% and 4% amplitude through the detector. At 4%, the estimated 95th-percentile center bar grew from 8.8 to 13.4 logical pixels with logarithmic scaling and a short release. The estimate uses 40 ms polling at ten starting offsets and 60 Hz easing. At full amplitude both versions reached about 22 pixels. Silence stays at 3 pixels.
+
+All six inputs passed the existing speech gate. Encoded WAV payloads matched their respective input samples byte for byte. Whisper Base returned the same words at both levels. Parakeet changed only “10” to “ten”. Extremely faint inputs can still fail the speech gate. These fixtures do not measure microphone hardware or operating-system processing.
+
 ## Phase 4 verification
 
 Windows workspace build, formatting and strict Clippy passed. The test suite passed 17 tests, with microphone, clipboard and live Groq tests ignored. The Windows simulator smoke check opened and closed the dashboard and cycled the pill twice. Local HTTP tests used synthetic requests for Groq to Gemini, Gemini to OpenAI, OpenAI to compatible and compatible to Groq. They checked masking and exact multiline restoration. No external provider was called.
 
 For manual acceptance, add a multiline signature in Settings and try a duplicate with changed case. Save a dictionary correction, check the preview and reopen Settings. Dictate steps with the signature in each mode. Compare original and final text in History. Test a custom prompt and a missing rewrite key. Check that recovery uses expanded text. Repeat on Linux. Live provider compatibility, interactive editing and physical recording remain manual checks.
+
+## In-app local setup
+
+- Run `cargo test --locked -p koeji clean_install_and_offline_recheck -- --ignored --nocapture` for a temporary first install of uv, Python dependencies and Whisper. This downloads about 148 MB of weights plus the runtime and checks reuse on a second pass.
+- Start the dashboard with a fresh absolute `KOEJI_LOCAL_DIR`. In Transcription select Local and Whisper, leave Rewrite on Raw, then choose Set up & save. Confirm progress and verify that no rewrite weights were installed.
+- Disconnect before installing a different model. Check that the error stays visible and the previous profile is still active. Reconnect and click Retry. Check the new selection after restarting.
+- Verify that saving an already installed model works while disconnected. Test Clean and Structured, including a cloud transcription provider with local rewriting.
 
 ## Phase 5 local preview
 

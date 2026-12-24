@@ -6,7 +6,7 @@ mod desktop;
 mod focus;
 pub mod helpers;
 #[cfg(any(windows, target_os = "linux"))]
-mod local;
+pub mod local;
 #[cfg(any(windows, target_os = "linux"))]
 #[cfg_attr(target_os = "linux", path = "unix_pipe.rs")]
 mod pipe;
@@ -112,8 +112,11 @@ pub async fn run(args: Vec<String>, standalone: bool) -> Result<(), Box<dyn std:
             );
         }
         options.force_local(&name, clean)?;
-        local::paths(&options.profile.audio, true)
-            .map_err(|_| format!("Run scripts/setup-local.py {name} first"))?;
+        local::paths(&options.profile.audio, true).map_err(|_| {
+            format!(
+                "Open Koeji without --local and set up {name} in Settings → Transcription first."
+            )
+        })?;
         if clean {
             let key = rewriter.as_deref().unwrap_or("openwhispr");
             let (_, label, file) = koeji_core::profile::REWRITERS
@@ -122,8 +125,11 @@ pub async fn run(args: Vec<String>, standalone: bool) -> Result<(), Box<dyn std:
                 .ok_or("Expected qwen, openwhispr or speakoflow")?;
             options.profile.rewrite.model = file.into();
             println!("Local Clean: {label}");
-            local::paths(&options.profile.rewrite, false)
-                .map_err(|_| format!("Run scripts/setup-local.py {key} first"))?;
+            local::paths(&options.profile.rewrite, false).map_err(|_| {
+                format!(
+                    "Open Koeji without --local and set up {label} in Settings → Rewrite first."
+                )
+            })?;
         }
         println!("Offline only: {name}. Saved provider settings are ignored until restart.");
     }

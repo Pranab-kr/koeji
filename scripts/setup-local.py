@@ -2,13 +2,13 @@
 import argparse
 import hashlib
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
 import urllib.request
+import urllib.error
 
-ROOT = Path(__file__).resolve().parents[1] / "local"
+ROOT = Path(__file__).resolve().parents[1] / "local" if "__file__" in globals() else None
 PARAKEET = "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 REWRITERS = ("qwen", "openwhispr", "speakoflow")
 MODELS = {
@@ -34,6 +34,7 @@ def digest(path):
 def install(root, stage):
     repo, name, expected = MODELS[stage]
     target = root / name
+    print("Checking", name)
     if target.exists() and digest(target) == expected:
         print(name, "already verified")
         return
@@ -41,9 +42,17 @@ def install(root, stage):
     with tempfile.TemporaryDirectory(dir=root) as folder:
         temp = Path(folder) / name
         with urllib.request.urlopen(url, timeout=240) as response, temp.open("wb") as out:
-            shutil.copyfileobj(response, out)
+            total = int(response.headers.get("Content-Length", 0))
+            size = 0
+            while block := response.read(1024 * 1024):
+                out.write(block)
+                size += len(block)
+                if size == total or size % (4 * 1024 * 1024) == 0:
+                    suffix = f" of {total // 1000000} MB" if total else ""
+                    print(f"Downloading {name} - {size // 1000000} MB{suffix}")
+        print("Verifying", name)
         if digest(temp) != expected:
-            sys.exit(f"Checksum failed for {name}")
+            raise ValueError(f"Checksum failed for {name}. Retry the download.")
         temp.replace(target)
     print(name, target.stat().st_size, "bytes verified")
 
@@ -60,40 +69,84 @@ def install_speakoflow_prompt(root):
     fence = chr(96) * 3
     prompt = card.split("### The system prompt")[1].split(fence + "text\n")[1].split("\n" + fence)[0].encode()
     if hashlib.sha256(prompt).hexdigest() != expected:
-        sys.exit("Unexpected SpeakoFlow prompt")
+        raise ValueError("Could not verify the SpeakoFlow prompt.")
     target.write_bytes(prompt)
+
+
+def check_modules(python, imports, packages):
+    check = "from importlib.metadata import version; import sys; "
+    check += "; ".join(imports)
+    check += "; sys.exit(any(version(p) != v for p, v in (s.split('==') for s in sys.argv[1:])))"
+    return subprocess.run(
+        [str(python), "-I", "-c", check, *packages],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    ).returncode == 0
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", choices=["parakeet", "whisper", "rewrite", *REWRITERS], nargs="+")
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--uv", default="uv", help=argparse.SUPPRESS)
+    parser.add_argument("--probe", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if "rewrite" in args.stage:
-        args.stage.append("openwhispr")
+    stages = set(args.stage)
+    if "rewrite" in stages:
+        stages.add("openwhispr")
     root = args.root.resolve()
     root.mkdir(parents=True, exist_ok=True)
     env = root / "venv"
     python = env / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
     if not python.exists():
-        subprocess.run(["uv", "venv", "--python", "3.11", str(env)], check=True)
-    pip = ["uv", "pip", "install", "--python", str(python), "--only-binary", ":all:"]
-    if "parakeet" in args.stage:
-        subprocess.run(pip + ["sherpa-onnx==2.0.4", "numpy==2.4.6", "scipy==1.17.1"], check=True)
-        for part in ("encoder", "decoder", "joiner", "tokens"):
-            install(root, part)
-    if "whisper" in args.stage:
-        subprocess.run(pip + ["pywhispercpp==1.5.1", "numpy==2.4.6", "scipy==1.17.1"], check=True)
-        install(root, "whisper")
-    if set(REWRITERS).intersection(args.stage):
-        subprocess.run(pip + ["llama-cpp-python==0.3.38", "--extra-index-url",
-                              "https://abetlen.github.io/llama-cpp-python/whl/cpu"], check=True)
-        for model in REWRITERS:
-            if model in args.stage:
-                if model == "speakoflow":
-                    install_speakoflow_prompt(root)
-                install(root, model)
+        if args.probe:
+            sys.exit(42)
+        subprocess.run([args.uv, "venv", "--python", "3.11", str(env)], check=True)
+
+    packages, imports, models = [], [], []
+    if stages.intersection(("whisper", "parakeet")):
+        packages.extend(["numpy==2.4.6", "scipy==1.17.1"])
+        imports.extend(["import numpy", "from scipy.signal import resample_poly"])
+    if "parakeet" in stages:
+        packages.append("sherpa-onnx==2.0.4")
+        imports.append("import sherpa_onnx")
+        models.extend(("encoder", "decoder", "joiner", "tokens"))
+    if "whisper" in stages:
+        packages.append("pywhispercpp==1.5.1")
+        imports.append("from pywhispercpp.model import Model")
+        models.append("whisper")
+    if stages.intersection(REWRITERS):
+        packages.append("llama-cpp-python==0.3.38")
+        imports.append("from llama_cpp import Llama")
+        models.extend(model for model in REWRITERS if model in stages)
+    if args.probe:
+        if not check_modules(python, imports, packages):
+            sys.exit(42)
+    else:
+        print("Installing local inference packages...")
+        pip = [args.uv, "pip", "install", "--no-config", "--python", str(python),
+               "--only-binary", ":all:"]
+        if stages.intersection(REWRITERS):
+            pip.extend(["--extra-index-url", "https://abetlen.github.io/llama-cpp-python/whl/cpu"])
+        subprocess.run(pip + packages, check=True, timeout=900)
+        if not check_modules(python, imports, packages):
+            raise ValueError("Could not load the local inference packages. Check your Python environment.")
+    for model in models:
+        if model == "speakoflow":
+            install_speakoflow_prompt(root)
+        install(root, model)
 
 
 if __name__ == "__main__":
-    main()
+    if sys.platform == "win32":
+        sys.stdout.reconfigure(encoding="utf-8")
+    try:
+        main()
+    except (subprocess.SubprocessError, FileNotFoundError):
+        print("ERROR: Could not install Python packages. Check uv, your connection and free disk space.")
+        sys.exit(1)
+    except (urllib.error.URLError, TimeoutError) as error:
+        print(f"ERROR: Model download failed ({error}). Check access to Hugging Face and retry.")
+        sys.exit(1)
+    except (ValueError, OSError, IndexError) as error:
+        print(f"ERROR: Local setup failed: {error}")
+        sys.exit(1)

@@ -62,6 +62,7 @@ pub async fn load(sim: bool) -> Result<Value, String> {
         "mic":db.get("mic").map_err(err)?.unwrap_or_default(),
         "days":db.days().map_err(err)?,
         "rules":db.get(rules::KEY).map_err(err)?.unwrap_or_else(||"[]".into()),
+        "installed":crate::installer::installed(),
         "local":[["ggml-base.bin",profile::PARAKEET],[profile::OPENWHISPR,profile::SPEAKOFLOW,profile::QWEN]]
     }))
 }
@@ -73,6 +74,7 @@ pub async fn save(
     keys: Vec<String>,
     mic: String,
     days: i64,
+    progress: tauri::ipc::Channel<String>,
 ) -> Result<(), String> {
     profile.validate()?;
     if ![7, 30, 90, 365].contains(&days) {
@@ -114,6 +116,7 @@ pub async fn save(
             return Err("Use one key per provider".into());
         }
     }
+    crate::installer::prepare(&profile, progress).await?;
     for (name, key) in credentials {
         provider::save(name, key).map_err(err)?;
     }

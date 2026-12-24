@@ -36,6 +36,8 @@ Use a current stable Rust toolchain, pkg-config, a C compiler, ALSA, Fontconfig,
 
 ```sh
 sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libasound2-dev libfontconfig-dev libfreetype-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libx11-xcb-dev libvulkan-dev
+# Install Node.js 24 and npm, then build the dashboard and app.
+npm ci --prefix crates/ui
 cargo build --locked --workspace
 export PATH="$PWD/target/debug:$PATH"
 koeji --simulate
@@ -43,7 +45,7 @@ koeji --simulate
 
 Run `koeji` from another terminal to view history. In simulator mode use `koeji start`, `koeji stop` and `koeji copy-last`. Use a desktop binding to test Retry with the editor still focused. The simulator never automatically inserts its sample. Run `koeji quit` before switching modes.
 
-For real recordings run `koeji --set-key` and then `koeji` or `koeji --clean`. New Clean profiles require `python3 scripts/setup-local.py rewrite` for local OpenWhispr. Raw needs no local model when using Groq. Linux uses the kernel keyring, which does not survive reboot. The daemon also accepts an existing `GROQ_API_KEY` environment variable. Audio is sent to the selected transcription provider when recording ends. See [provider settings](../README.md#cloud-providers--rewrite-modes) for additional credentials and rewrite modes. Use `--list-mics` and `--mic "exact device name"` if the default ALSA device is unsuitable.
+For real recordings run `koeji --set-key` and then `koeji` or `koeji --clean`. For local OpenWhispr, open Settings → Rewrite, choose Clean and Local, then click Set up & save. The dashboard prepares the runtime and model automatically. Raw needs no local model when using Groq. Linux uses the kernel keyring, which does not survive reboot. The daemon also accepts an existing `GROQ_API_KEY` environment variable. Audio is sent to the selected transcription provider when recording ends. See [provider settings](../README.md#cloud-providers--rewrite-modes) for additional credentials and rewrite modes. Use `--list-mics` and `--mic "exact device name"` if the default ALSA device is unsuitable.
 
 SQLite history and settings live in `$XDG_DATA_HOME/koeji`, defaulting to `~/.local/share/koeji`. Simulator and live data are separate. History is unencrypted.
 

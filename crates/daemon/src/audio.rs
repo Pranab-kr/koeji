@@ -170,14 +170,21 @@ impl Speech {
     }
     fn observe(&mut self, score: f32, rms: f32) {
         // Six of eight frames (~100 ms of speech) exclude isolated clicks.
-        let voiced = score >= 0.6 && rms >= 32.;
+        const MIN_SPEECH_RMS: f32 = 32.;
+        let voiced = score >= 0.6 && rms >= MIN_SPEECH_RMS;
         self.recent = (self.recent << 1) | u8::from(voiced);
         self.heard |= self.recent.count_ones() >= 6;
-        self.level = if voiced && self.recent.count_ones() >= 2 {
-            ((rms / 4096.).sqrt() * 85.).min(100.) as u8
+        // Display only. Give quiet words more height and bridge short gaps
+        // between the 16 ms detector frames and the pill's 40 ms polls.
+        let target = if voiced && self.recent.count_ones() >= 2 {
+            // 16 at the speech floor, then 7 per doubling of amplitude.
+            // The pill reaches full height at 65 (RMS 4096).
+            (16. + 7. * (rms / MIN_SPEECH_RMS).log2()).round().min(100.) as u8
         } else {
             0
         };
+        let release = (u16::from(self.level) * 3 / 4) as u8;
+        self.level = target.max(release);
     }
     fn encode(&self, samples: &[i16], rate: u32) -> Result<Vec<u8>, State> {
         if !self.heard {
@@ -185,6 +192,40 @@ impl Speech {
         }
         wav(samples, rate)
     }
+}
+
+#[test]
+fn quiet_speech_moves_the_meter_without_opening_the_transcription_gate() {
+    let mut speech = Speech::default();
+    for _ in 0..8 {
+        speech.observe(0.95, 31.);
+        speech.observe(0.4, 600.);
+    }
+    assert_eq!(speech.level, 0);
+    speech.observe(0.95, 64.);
+    assert_eq!(speech.level, 0);
+    speech.observe(0.95, 64.);
+    assert_eq!(speech.level, 23);
+    speech.observe(0., 0.);
+    assert_eq!(speech.level, 17);
+    for _ in 0..16 {
+        speech.observe(0., 0.);
+    }
+    assert_eq!(speech.level, 0);
+    assert!(!speech.heard);
+}
+
+#[test]
+fn display_response_keeps_loud_speech_and_original_pcm() {
+    let mut speech = Speech::default();
+    for _ in 0..6 {
+        speech.observe(0.9, 4096.);
+    }
+    assert_eq!(speech.level, 65);
+    let samples = [-60i16, 0, 42, 4096].repeat(800);
+    let bytes = speech.encode(&samples, 16000).unwrap();
+    let original: Vec<_> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+    assert_eq!(&bytes[44..], original);
 }
 
 #[test]

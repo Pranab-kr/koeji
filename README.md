@@ -8,8 +8,8 @@ Koeji is a lightweight, fast Rust desktop voice dictation app for **Windows** wi
 
 Quit the previous version from the tray and stop any standalone daemon. Extract the ZIP into a new folder and run **koeji.exe**. The unsigned Windows build requires WebView2. The dashboard, background service and CLI now ship in one executable.
 
-1. Open **Settings → Transcription**, select a provider and paste a key. Choose a model from the returned catalog or enter a model ID manually. Compatible providers need the full endpoint first. Only use endpoints you trust.
-2. Choose **Rewrite** if you want edited output. Click **Save changes**. Local models require the setup below.
+1. Open **Settings → Transcription**. Select **Local** and a speech model, or choose a cloud provider and paste a key. Compatible providers need a trusted full endpoint first. Choose a cloud model from the catalog or enter its ID manually.
+2. Choose **Rewrite** if you want edited output. Click **Set up & save** for new local models or **Save changes** for existing ones. The in-app installer is in the current source build. The linked beta 2 release still uses the manual helper below.
 3. Focus an editor and press **Ctrl+Alt+K** on Windows or X11 to start and stop. Record your own shortcut in **Settings → Recording**. On Wayland, use the manual shortcut guide under **Settings → Recording** to copy a binding for your compositor. Click × to cancel or ✓ to finish.
 4. Close the dashboard to keep dictating. Reopen it from the tray or launch Koeji again. **Quit Koeji** stops the daemon. The recording overlay runs temporarily from the same executable.
 
@@ -30,7 +30,13 @@ Run `koeji --simulate` with the app closed to try the interface without a microp
 
 ## Local Models & Offline Dictation
 
-The regular binary requires no Python or model downloads. To enable on-device inference, install Python 3 and [uv](https://docs.astral.sh/uv/), then run `scripts/setup-local.py` (use `python3` on Linux):
+On Windows x64 and Linux x86_64, choose **Local** in **Settings → Transcription** or **Settings → Rewrite**. Raw skips rewriting. Choose Clean for OpenWhispr or SpeakoFlow, or use Qwen for editable prompts. For fully offline dictation, use local transcription with Raw or a local rewrite model.
+
+The first save downloads the required Python runtime, inference packages and selected weights. Setup needs internet access to PyPI, GitHub, Hugging Face and, for rewriting, the llama-cpp-python CPU wheel index. Progress appears in Settings. If installation fails, the previous profile stays active. Resolve the displayed issue and click **Retry**. Existing verified files are reused. Save again to check or repair an installation.
+
+New models and the virtual environment live under `%LOCALAPPDATA%\Koeji\local` on Windows or `$XDG_DATA_HOME/koeji/local` (usually `~/.local/share/koeji/local`) on Linux. An absolute `KOEJI_LOCAL_DIR` overrides this. Existing portable `local/venv` folders are detected automatically.
+
+For optional manual setup or beta 2, install Python 3 and [uv](https://docs.astral.sh/uv/) and run one of these commands (use `python3` on Linux).
 
 - `py scripts/setup-local.py whisper` — Whisper Base (148 MB, multilingual speech)
 - `py scripts/setup-local.py parakeet` — Parakeet TDT 0.6B v3 INT8 (672 MB, fast speech)
@@ -47,7 +53,7 @@ The regular binary requires no Python or model downloads. To enable on-device in
 | [Qwen 3.5 0.8B](https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF) | Rewrite | 533 MB | Clean, Structured, and Custom with editable prompts |
 | [SpeakoFlow Mini 0.8B](https://huggingface.co/SpeakoFlow/speakoflow-mini) | Rewrite | 542 MB | Alternative English Clean rewriter |
 
-Setup verifies SHA-256 checksums and installs weights under `local/` (or `--root <DIR>` with `KOEJI_LOCAL_DIR=<DIR>` for system-installed binaries). Local stages never require an API key and never fall back to cloud.
+The manual helper defaults to `local/` or accepts `--root <DIR>` with `KOEJI_LOCAL_DIR=<DIR>`. Both setup paths verify model SHA-256 checksums. Local stages never require an API key and never fall back to cloud.
 
 ### Run local dictation
 
@@ -95,9 +101,11 @@ Compatible endpoints accept a full URL per stage (HTTPS, or `http://` on loopbac
 
 ## Build from Source
 
-Requires stable Rust (edition 2024). On Windows, install Visual Studio C++ Build Tools and the Windows SDK. Build and test the workspace:
+Requires stable Rust (edition 2024), Node.js 24 and npm. Cargo builds the React frontend with esbuild and Tauri embeds it into the executable. On Windows, install Visual Studio C++ Build Tools and the Windows SDK. Build and test the workspace:
 
 ```powershell
+npm ci --prefix crates/ui
+npm test --prefix crates/ui
 cargo build --locked --workspace
 cargo test --locked --workspace
 ```
