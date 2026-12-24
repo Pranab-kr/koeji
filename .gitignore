@@ -1,4 +1,5 @@
 /target/
+/crates/ui/gen/
 /dist/
 .env
 .env.*

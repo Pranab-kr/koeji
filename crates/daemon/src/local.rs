@@ -112,7 +112,7 @@ pub async fn rewrite(stage: &Stage, text: &str, prompt: &str, mode: Mode) -> Res
     };
     let data = serde_json::json!({
         "prompt": instruction,
-        "text": text,
+        "text": if stage.model==koeji_core::profile::SPEAKOFLOW {text.to_owned()}else{crate::provider::transcript(text)},
         "clean": mode == Mode::Clean,
     });
     let edited = run(stage, false, data.to_string().into_bytes()).await?;

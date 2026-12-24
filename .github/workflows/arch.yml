@@ -15,7 +15,7 @@ jobs:
       - name: Install build dependencies
         run: |
           pacman -Syu --noconfirm --needed base-devel git rustup pkgconf \
-            alsa-lib fontconfig freetype2 libxkbcommon libxkbcommon-x11 \
+            webkit2gtk-4.1 libayatana-appindicator alsa-lib fontconfig freetype2 libxkbcommon libxkbcommon-x11 \
             libxcb libx11 wayland vulkan-icd-loader
           rustup default stable
       - uses: actions/checkout@v4
@@ -31,7 +31,7 @@ jobs:
           pacman -Qkk koeji
           useradd -m tester
           install -Dm644 scripts/x11-smoke.py /home/tester/x11-smoke.py
-          su - tester -c 'koeji-daemon --help && CI=true KOEJI_BIN_DIR=/usr/bin xvfb-run -a python x11-smoke.py'
+          su - tester -c 'koeji --help && CI=true KOEJI_BIN_DIR=/usr/bin xvfb-run -a python x11-smoke.py'
       - uses: actions/upload-artifact@v4
         with:
           name: koeji-arch-x86_64

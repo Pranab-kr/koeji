@@ -67,6 +67,7 @@ pub enum State {
     NoLast,
     Opening,
     LocalError,
+    MissingTools,
 }
 impl State {
     pub fn decode(value: u8) -> Option<Self> {
@@ -93,6 +94,7 @@ impl State {
             NoLast,
             Opening,
             LocalError,
+            MissingTools,
         ]
         .get(value as usize)
         .copied()
@@ -106,25 +108,31 @@ impl State {
     pub fn recoverable(self) -> bool {
         matches!(
             self,
-            Self::Ready | Self::Copied | Self::Sent | Self::Failed | Self::CleanupFailed
+            Self::Ready
+                | Self::Copied
+                | Self::Sent
+                | Self::Failed
+                | Self::CleanupFailed
+                | Self::MissingTools
         )
     }
     pub fn label(self) -> &'static str {
         use State::*;
         match self {
             Idle => "Ready",
+            MissingTools => "Missing Linux paste tools",
             LocalError => "Check local model setup",
             Opening => "Opening microphone",
             Recording => "Recording",
-            Ready => "Ready to paste",
+            Ready => "Couldn’t paste · choose a text field",
             Copied => "Copied",
             Sent => "Paste sent",
-            Failed => "Delivery failed",
+            Failed => "Couldn’t paste",
             Transcribing => "Transcribing",
             Cleaning => "Rewriting",
             MissingKey => "Set transcription provider key",
             MicError => "Check microphone access or device",
-            Empty => "No speech or empty result",
+            Empty => "No speech detected",
             Limit => "Recording limit reached (2 min)",
             Unauthorized => "Check your Provider key",
             RateLimited => "Provider rate limit • try later",
@@ -207,7 +215,7 @@ mod tests {
         for (id, name) in Command::NAMES.iter().enumerate() {
             assert_eq!(Command::parse(name).unwrap() as usize, id);
         }
-        for i in 0..=State::LocalError as u8 {
+        for i in 0..=State::MissingTools as u8 {
             assert_eq!(State::decode(i).unwrap() as u8, i)
         }
         assert_eq!(State::decode(255), None);

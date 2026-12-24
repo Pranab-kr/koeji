@@ -71,8 +71,6 @@ impl Default for Options {
 }
 pub enum Event {
     Request(Command, Option<oneshot::Sender<Snapshot>>),
-    #[cfg(windows)]
-    Dashboard,
     Exit,
     Cleaning(u64),
     Done(u64, Result<(String, String, bool), State>),
@@ -91,8 +89,6 @@ struct App {
     dest: Option<platform::Target>,
     job: Option<JoinHandle<()>>,
     pill: Option<Child>,
-    #[cfg(windows)]
-    dashboard: Option<Child>,
 }
 
 fn running(child: &mut Option<Child>) -> bool {
@@ -100,20 +96,16 @@ fn running(child: &mut Option<Child>) -> bool {
         .as_mut()
         .is_some_and(|p| matches!(p.try_wait(), Ok(None)))
 }
-fn show(child: &mut Option<Child>, pill: bool) {
+fn show(child: &mut Option<Child>) {
     if running(child) {
         return;
     }
     let result = std::env::current_exe().and_then(|exe| {
-        let mut cmd = process::Command::new(
-            exe.with_file_name(format!("koeji-ui{}", std::env::consts::EXE_SUFFIX)),
-        );
+        let mut cmd = process::Command::new(exe);
         for name in provider::SERVICES {
             cmd.env_remove(format!("{}_API_KEY", name.to_uppercase()));
         }
-        if pill {
-            cmd.arg("--pill");
-        }
+        cmd.arg("--pill");
         cmd.spawn()
     });
     match result {
@@ -129,7 +121,7 @@ impl App {
         let p = &opt.profile;
         let model = format!("{:?} / {}", p.audio.provider, p.audio.model);
         let rewrite = format!(
-            "{:?} ? {:?} / {}",
+            "{:?} · {:?} / {}",
             p.mode, p.rewrite.provider, p.rewrite.model
         );
         let record = Transcript {
@@ -175,7 +167,7 @@ impl App {
         {
             self.dest = platform::target();
         }
-        show(&mut self.pill, true);
+        show(&mut self.pill);
         if !opt.simulated {
             if !running(&mut self.pill) {
                 return Err(State::MicError);
@@ -222,6 +214,9 @@ impl App {
                 } else {
                     Api::new(&audio, true)?.transcribe(wav).await?
                 };
+                if mode == Mode::Clean && filler_only(&raw) {
+                    return Err(State::Empty);
+                }
                 let (text, failed) =
                     rewrite(rules.expand(&raw), clean, mode, async |text, prompt| {
                         let _ = tx.send(Event::Cleaning(id));
@@ -274,18 +269,47 @@ impl App {
                 } else if platform::paste(text, platform::target(), true) {
                     State::Sent
                 } else {
-                    State::Failed
+                    delivery_failure(State::Failed)
                 };
                 if self.session.state.busy() {
                     return Err(outcome);
                 }
                 self.session.state = outcome;
-                show(&mut self.pill, true);
+                show(&mut self.pill);
             }
             Command::Status => {}
         }
         Ok(())
     }
+}
+
+fn delivery_failure(fallback: State) -> State {
+    #[cfg(target_os = "linux")]
+    {
+        use crate::helpers::{installed, requirement_gaps, session};
+        if !requirement_gaps(session(), installed).is_empty() {
+            return State::MissingTools;
+        }
+    }
+    fallback
+}
+
+fn filler_only(raw: &str) -> bool {
+    raw.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .all(|w| {
+            matches!(
+                w.to_ascii_lowercase().as_str(),
+                "um" | "uh" | "umm" | "uhh" | "erm" | "er"
+            )
+        })
+}
+
+#[test]
+fn ignore_only_unambiguous_fillers() {
+    assert!(filler_only("Um, uh..."));
+    assert!(!filler_only("I like it."));
+    assert!(!filler_only("You know?"));
 }
 
 async fn rewrite(
@@ -362,12 +386,20 @@ async fn clean_protects_snippets_and_falls_back_to_expansion() {
     }
 }
 
-pub async fn run(mut opt: Options, db: Option<History>) -> Result<(), Box<dyn std::error::Error>> {
+pub async fn run(
+    mut opt: Options,
+    db: Option<History>,
+    _standalone: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
     let server = pipe::bind()
         .map_err(|e| format!("Cannot bind Koeji pipe. Is another daemon running? {e}"))?;
     let (tx, mut rx) = mpsc::unbounded_channel();
     #[cfg(windows)]
-    let _tray = platform::start(&opt.shortcut, tx.clone())?;
+    let _hotkey = if _standalone {
+        Some(platform::start(&opt.shortcut, tx.clone())?)
+    } else {
+        None
+    };
     tokio::spawn(pipe::listen(server, tx.clone()));
     println!(
         "Koeji {} • {} to start/stop • koeji quit to exit",
@@ -418,9 +450,13 @@ pub async fn run(mut opt: Options, db: Option<History>) -> Result<(), Box<dyn st
                     app.session.cancel();
                     dismiss_at=None;
                 }
+                if let Some(capture)=app.recording.as_mut(){capture.level();}
                 match app.recording.as_ref().and_then(Recording::error){
                     Some(State::Limit)=>{
-                        if let Err(e)=app.stop(&opt,tx.clone()){app.session.state=e;}
+                        if let Err(e)=app.stop(&opt,tx.clone()){
+                            app.session.state=e;
+                            if e==State::Empty{dismiss_at=Some(Instant::now()+Duration::from_millis(1500));}
+                        }
                     }
                     Some(error)=>{app.recording=None;app.session.state=error;}
                     None=>{}
@@ -460,8 +496,7 @@ pub async fn run(mut opt: Options, db: Option<History>) -> Result<(), Box<dyn st
         }
         match event {
             Some(Event::Exit) | None => break,
-            #[cfg(windows)]
-            Some(Event::Dashboard) => show(&mut app.dashboard, false),
+
             Some(Event::Request(cmd, reply)) => {
                 let mut state = app.request(cmd, &opt, &tx);
                 if let Err(error) = state
@@ -472,7 +507,7 @@ pub async fn run(mut opt: Options, db: Option<History>) -> Result<(), Box<dyn st
                 }
                 let snapshot = Snapshot {
                     state: state.err().unwrap_or(app.session.state),
-                    level: app.recording.as_ref().map_or(0, Recording::level),
+                    level: app.recording.as_mut().map_or(0, Recording::level),
                     simulated: opt.simulated,
                     clean: opt.profile.mode != Mode::Raw,
                 };
@@ -493,17 +528,23 @@ pub async fn run(mut opt: Options, db: Option<History>) -> Result<(), Box<dyn st
                         }
                         app.save(&opt, &raw, failed);
                         if !failed {
-                            let sent = platform::paste(
-                                app.session.last.as_deref().unwrap(),
-                                app.dest,
-                                false,
-                            );
+                            #[cfg(target_os = "linux")]
+                            let allowed = app.dest.is_some_and(|d| d.terminal)
+                                || crate::focus::editable().await;
+                            #[cfg(windows)]
+                            let allowed = true;
+                            let sent = allowed
+                                && platform::paste(
+                                    app.session.last.as_deref().unwrap(),
+                                    app.dest,
+                                    false,
+                                );
                             app.session.state = if sent {
                                 State::Sent
                             } else if !platform::same_target(app.dest, platform::target()) {
-                                State::Ready
+                                delivery_failure(State::Ready)
                             } else {
-                                State::Failed
+                                delivery_failure(State::Failed)
                             };
                         }
                     }
@@ -511,7 +552,10 @@ pub async fn run(mut opt: Options, db: Option<History>) -> Result<(), Box<dyn st
             }
             _ => {}
         }
-        if matches!(app.session.state, State::Sent | State::Copied) {
+        if matches!(
+            app.session.state,
+            State::Sent | State::Copied | State::Empty
+        ) {
             dismiss_at.get_or_insert_with(|| Instant::now() + Duration::from_millis(1500));
         } else {
             dismiss_at = None;

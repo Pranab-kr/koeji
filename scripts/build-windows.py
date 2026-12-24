@@ -4,10 +4,10 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import struct
 
 root = Path(__file__).resolve().parents[1]
-output = root / "dist/koeji-0.1.0-2-windows-x86_64.zip"
+output = root / "dist/koeji-0.1.0-beta.2-windows-x86_64.zip"
 output.parent.mkdir(exist_ok=True)
 files = {}
-for name in ("koeji.exe", "koeji-ui.exe", "koeji-daemon.exe"):
+for name in ("koeji.exe",):
     path = root / "target/release" / name
     with path.open("rb") as stream:
         stream.seek(60)

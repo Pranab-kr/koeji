@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory() as tmp:
     os.environ.update(XDG_RUNTIME_DIR=tmp, XDG_DATA_HOME=tmp)
     os.environ.pop("WAYLAND_DISPLAY", None)
     wm = sp.Popen(["openbox"])
-    daemon = sp.Popen([bin_dir / "koeji-daemon", "--simulate"])
+    daemon = sp.Popen([bin_dir / "koeji", "--daemon", "--simulate"])
     try:
         root = tk.Tk(className="KoejiEditor")
         root.title("Koeji smoke editor")

@@ -9,7 +9,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           sudo apt-get update
-          sudo apt-get install -y libasound2-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libxcb1-dev libx11-xcb-dev libvulkan-dev mesa-vulkan-drivers xvfb xauth openbox xdotool xclip x11-utils python3-tk
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libasound2-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libxcb1-dev libx11-xcb-dev libvulkan-dev mesa-vulkan-drivers xvfb xauth openbox xdotool xclip x11-utils python3-tk
       - run: rustup component add clippy
       - run: cargo clippy --workspace --locked --all-targets -- -D warnings
       - run: cargo test --locked --workspace

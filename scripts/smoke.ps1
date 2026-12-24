@@ -9,16 +9,19 @@ using System;
 using System.Runtime.InteropServices;
 public static class KoejiWindowProbe {
     [DllImport("user32.dll")]
+    public static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")]
     public static extern IntPtr SendMessageW(IntPtr hwnd, int msg, IntPtr wp, IntPtr lp);
 }
 '@
 }
-if (Get-Process koeji-daemon,koeji-ui -ErrorAction SilentlyContinue) {
+if (Get-Process koeji -ErrorAction SilentlyContinue) {
     throw 'Close existing Koeji instances before running the smoke test.'
 }
 
 function Assert-KoejiState([string]$Command, [string]$Expected) {
-    $result = & $cli $Command
+    $result = & $cli $Command | Out-String
+    $result = $result.Trim()
     if ($LASTEXITCODE -ne 0 -or $result -ne $Expected) {
         throw "$Command expected $Expected, got $result"
     }
@@ -26,7 +29,7 @@ function Assert-KoejiState([string]$Command, [string]$Expected) {
 
 function Measure-Koeji([string]$Stage) {
     Start-Sleep -Seconds $IdleSeconds
-    Get-Process koeji-daemon,koeji-ui -ErrorAction SilentlyContinue | ForEach-Object {
+    Get-Process koeji -ErrorAction SilentlyContinue | ForEach-Object {
         [PSCustomObject]@{
             Stage = $Stage
             Process = $_.Name
@@ -37,7 +40,7 @@ function Measure-Koeji([string]$Stage) {
 
 function Wait-KoejiWindow([string]$Title) {
     for ($i = 0; $i -lt 100; $i++) {
-        $ui = Get-Process koeji-ui -ErrorAction SilentlyContinue |
+        $ui = Get-Process koeji -ErrorAction SilentlyContinue |
             Where-Object { $_.MainWindowTitle -eq $Title }
         if ($ui) { return $ui }
         Start-Sleep -Milliseconds 100
@@ -45,16 +48,28 @@ function Wait-KoejiWindow([string]$Title) {
     throw "Timed out waiting for $Title"
 }
 
-$daemon = Start-Process (Join-Path $bin 'koeji-daemon.exe') -ArgumentList '--simulate','--hotkey',$Hotkey -WindowStyle Hidden -PassThru
+$daemon = Start-Process $cli -ArgumentList '--simulate','--hotkey',$Hotkey -WindowStyle Hidden -PassThru
 try {
-    Start-Sleep -Milliseconds 500
+    $null = Wait-KoejiWindow 'Koeji'
+    for ($i = 0; $i -lt 200; $i++) {
+        if ($daemon.HasExited) { break }
+        $ErrorActionPreference = 'Continue'
+        $result = (& $cli status 2>$null | Out-String).Trim()
+        $ErrorActionPreference = 'Stop'
+        if ($result -eq 'Idle') { break }
+        Start-Sleep -Milliseconds 100
+    }
     if ($daemon.HasExited) { throw 'Daemon failed to start. Check the shortcut.' }
     Assert-KoejiState status Idle
     Measure-Koeji 'Startup'
-    $dashboard = Start-Process (Join-Path $bin 'koeji-ui.exe') -PassThru
+    $dashboard = $daemon
     $window = Wait-KoejiWindow 'Koeji'
     Measure-Koeji 'Dashboard'
-    if (!$window.CloseMainWindow() -or !$dashboard.WaitForExit(5000)) { throw 'Dashboard did not close' }
+    $originalHandle = $window.MainWindowHandle
+    if (!$window.CloseMainWindow()) { throw 'Dashboard did not close' }
+    Start-Sleep -Milliseconds 500
+    $dashboard.Refresh()
+    if ($dashboard.HasExited -or [KoejiWindowProbe]::IsWindowVisible($originalHandle)) { throw 'Dashboard did not hide' }
     Assert-KoejiState status Idle
     Measure-Koeji 'Dashboard closed'
     foreach ($cycle in 1..2) {

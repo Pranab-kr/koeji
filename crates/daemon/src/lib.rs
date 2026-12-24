@@ -2,6 +2,9 @@
 mod audio;
 #[cfg(any(windows, target_os = "linux"))]
 mod desktop;
+#[cfg(target_os = "linux")]
+mod focus;
+pub mod helpers;
 #[cfg(any(windows, target_os = "linux"))]
 mod local;
 #[cfg(any(windows, target_os = "linux"))]
@@ -11,17 +14,17 @@ mod pipe;
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
 mod platform;
 #[cfg(any(windows, target_os = "linux"))]
-mod provider;
+pub mod provider;
 
 #[cfg(any(windows, target_os = "linux"))]
 #[tokio::main(flavor = "current_thread")]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+pub async fn run(args: Vec<String>, standalone: bool) -> Result<(), Box<dyn std::error::Error>> {
     let mut overrides = Vec::new();
     let mut simulated = false;
     let mut clean = false;
     let mut rewriter = None;
     let mut local = None;
-    let mut args = std::env::args().skip(1);
+    let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         let mut value = || {
             args.next()
@@ -60,7 +63,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "--help" => {
                 println!(
-                    "koeji-daemon {}[--local whisper|parakeet] [--rewriter qwen|openwhispr|speakoflow] [--mic NAME] [--model ID] [--clean] [--clean-model ID] [--simulate]\n--list-mics | --set-key [Groq|OpenAI|Gemini|Audio|Rewrite]",
+                    "koeji {}[--local whisper|parakeet] [--rewriter qwen|openwhispr|speakoflow] [--mic NAME] [--model ID] [--clean] [--clean-model ID] [--simulate]\n--list-mics | --set-key [Groq|OpenAI|Gemini|Audio|Rewrite]",
                     if cfg!(windows) {
                         "[--hotkey Ctrl+Alt+K] "
                     } else {
@@ -133,9 +136,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             _ => unreachable!(),
         }
     }
-    desktop::run(options, history).await
+    desktop::run(options, history, standalone).await
 }
 #[cfg(not(any(windows, target_os = "linux")))]
-fn main() {
+pub fn run() {
     eprintln!("Windows or Linux is required for this build.");
 }

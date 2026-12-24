@@ -1,0 +1,24 @@
+{
+  "productName": "Koeji",
+  "identifier": "app.koeji.desktop",
+  "version": "0.1.0",
+  "build": { "frontendDist": "web" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "Koeji",
+        "browserAcceleratorKeys": false,
+        "width": 1040,
+        "height": 740,
+        "minWidth": 780,
+        "minHeight": 560,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'"
+    }
+  },
+  "bundle": { "icon": ["icon.ico", "icon.png"] }
+}

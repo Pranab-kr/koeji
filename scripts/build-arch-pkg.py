@@ -14,10 +14,12 @@ PKGNAME = "koeji"
 PKGVER = "0.1.0"
 PKGREL = "2"
 ARCH = "x86_64"
-PKGDESC = "Lightweight Rust desktop voice dictation daemon, CLI and GPUI dashboard"
+PKGDESC = "Koeji desktop voice dictation with a Tauri dashboard"
 URL = "https://github.com/Pranab-kr/koeji"
 
 DEPENDS = [
+    "webkit2gtk-4.1",
+    "libayatana-appindicator",
     "alsa-lib",
     "fontconfig",
     "freetype2",
@@ -86,7 +88,7 @@ def main() -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     out_pkg = out_dir / f"{PKGNAME}-{PKGVER}-{PKGREL}-{ARCH}.pkg.tar.zst"
 
-    binaries = ["koeji", "koeji-daemon", "koeji-ui"]
+    binaries = ["koeji"]
     for name in binaries:
         p = release_dir / name
         if not p.is_file():
@@ -102,8 +104,6 @@ def main() -> int:
 
     payload_files: list[tuple[str, bytes, int]] = [
         ("usr/bin/koeji", (release_dir / "koeji").read_bytes(), 0o755),
-        ("usr/bin/koeji-daemon", (release_dir / "koeji-daemon").read_bytes(), 0o755),
-        ("usr/bin/koeji-ui", (release_dir / "koeji-ui").read_bytes(), 0o755),
         (
             "usr/lib/systemd/user/koeji-daemon.service",
             read_lf(arch_dir / "koeji-daemon.service"),

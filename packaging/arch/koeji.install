@@ -1,18 +1,8 @@
 post_install() {
-    cat <<'EOF'
-==> Koeji installed: /usr/bin/koeji, /usr/bin/koeji-daemon, /usr/bin/koeji-ui
-==> Quick start:
-    For local setup see /usr/share/doc/koeji/RELEASE.md
-    1. For cloud transcription set your Groq API key:
-       koeji-daemon --set-key
-    2. Start the daemon in your graphical session:
-       systemctl --user enable --now koeji-daemon
-       (or run: koeji-daemon)
-    3. Bind 'koeji toggle' in Hyprland or KDE System Settings.
-       See /usr/share/doc/koeji/LINUX.md for Hyprland and KDE X11 examples.
-EOF
+    echo "Launch Koeji and choose a transcription provider in Settings."
+    echo "On Wayland bind 'koeji toggle' in your compositor. See /usr/share/doc/koeji/LINUX.md"
 }
 
 post_upgrade() {
-    echo "==> Restart the Koeji user daemon after upgrading: systemctl --user try-restart koeji-daemon"
+    echo "Quit Koeji and relaunch. Disable the standalone koeji-daemon user service for normal desktop use."
 }

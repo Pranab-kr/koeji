@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Koeji</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <aside>
+      <strong
+        ><svg viewBox="0 0 32 32">
+          <rect width="32" height="32" rx="10" fill="#263e35" />
+          <path
+            d="M7 14v4m4-8v12m5-16v20m5-14v8m4-6v4"
+            stroke="#faf7ef"
+            stroke-width="2.6"
+            stroke-linecap="round"
+          /></svg
+        >Koeji</strong
+      >
+      <nav>
+        <button data-tab="home" class="selected">
+          <svg><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3Z" /></svg>Overview
+        </button>
+        <button data-tab="library">
+          <svg><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l4 2" /></svg>History
+        </button>
+        <button data-tab="phrases">
+          <svg><path d="M4 4h16v16H4zM8 9h8m-8 5h5" /></svg>Vocabulary
+        </button>
+        <button data-tab="insights">
+          <svg><path d="M4 20V11M10 20V4M16 20V8M22 20V14" /></svg>Insights
+        </button>
+        <button data-tab="preferences">
+          <svg>
+            <path d="M3 7h5m4 0h9M3 17h10m4 0h4M8 4h4v6H8zm5 10h4v6h-4z" /></svg
+          >Settings
+        </button>
+      </nav>
+      <footer>
+        <button id="theme">Dark mode</button
+        ><small id="connection">Connecting…</small
+        ><button id="quit">Quit Koeji</button>
+      </footer>
+    </aside>
+    <main>
+      <div id="notice" role="alert"></div>
+      <div id="dependencies" hidden>
+        <div class="row">
+          <b>Linux tools need attention</b
+          ><button id="refreshTools">Refresh</button>
+        </div>
+        <ul id="missingTools"></ul>
+        <small
+          >Install the missing tools with your package manager, then refresh
+          here.</small
+        >
+      </div>
+      <section id="home">
+        <div class="row">
+          <h1>Overview</h1>
+          <small id="date"></small>
+        </div>
+        <article class="hero">
+          <div id="wave"></div>
+          <small id="engine"></small>
+          <h2 id="state">Getting ready…</h2>
+          <p id="hint"></p>
+          <div class="row left">
+            <button id="toggle" disabled>Start dictation</button
+            ><button id="cancel" hidden>Cancel</button
+            ><button id="copy-last" hidden>Copy transcript</button
+            ><button id="setup">Change model</button>
+          </div>
+        </article>
+
+        <div class="row">
+          <h3>Recent dictations</h3>
+          <button data-tab="library">View all →</button>
+        </div>
+        <div id="recent"></div>
+        <template id="tools"
+          ><div class="tools">
+            <button title="Copy transcript" aria-label="Copy transcript">
+              <svg>
+                <rect x="8" y="8" width="12" height="13" rx="2" />
+                <path
+                  d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"
+                />
+              </svg>
+            </button>
+            <button
+              title="Delete transcript"
+              aria-label="Delete transcript"
+              class="delete"
+            >
+              <svg>
+                <path d="M4 6h16M9 6V3h6v3m-9 0 1 15h10l1-15m-8 4v7m4-7v7" />
+              </svg>
+            </button></div
+        ></template>
+      </section>
+      <section id="insights" hidden>
+        <h1>Insights</h1>
+        <div class="metrics">
+          <article><small>Words today</small><b id="today"></b></article>
+          <article><small>Last 7 days</small><b id="weekly"></b></article>
+          <article><small>Active days</small><b id="active"></b></article>
+        </div>
+        <article>
+          <div class="row">
+            <h3>Dictation activity</h3>
+            <small id="total"></small>
+          </div>
+          <div id="grid"></div>
+          <div class="row">
+            <small>52 weeks</small><small id="retention"></small>
+          </div>
+        </article>
+        <p>Counts reflect the transcripts still saved on this device.</p>
+      </section>
+      <section id="library" hidden>
+        <div class="row">
+          <h1>History</h1>
+          <button id="clear">Clear history</button>
+        </div>
+        <input
+          type="search"
+          id="search"
+          placeholder="Search original and edited text"
+          aria-label="Search history"
+        />
+        <div id="results"></div>
+      </section>
+      <section id="phrases" hidden>
+        <h1>Vocabulary</h1>
+        <p>Rules apply after transcription, before AI rewriting.</p>
+        <div class="choices">
+          <button id="dictionary">＋ Dictionary word</button>
+          <button id="snippet">＋ Snippet</button>
+        </div>
+        <div id="rules"></div>
+        <article>
+          <h3>Try your rules</h3>
+          <input
+            id="sample"
+            aria-label="Test phrase"
+            placeholder="Type a sentence to preview replacements"
+          />
+          <p id="preview" aria-live="polite"></p>
+        </article>
+      </section>
+      <section id="preferences" hidden>
+        <h1>Settings</h1>
+        <div id="categories">
+          <button>Recording</button><button>Transcription</button
+          ><button>Rewrite</button><button>History</button>
+        </div>
+        <article>
+          <h3>Recording</h3>
+          <div class="field">
+            Microphone<button
+              class="pick"
+              id="mic"
+              aria-label="Microphone"
+            ></button>
+          </div>
+          <div id="wayland" hidden>
+            <h4>Wayland shortcut guide</h4>
+            <p>
+              Choose your compositor, then add the binding to its configuration.
+              Koeji won't change your files.
+            </p>
+            <button
+              id="compositor"
+              class="pick"
+              aria-label="Compositor"
+            ></button>
+            <ol>
+              <li id="guideStep"></li>
+              <li>
+                Use this example or replace its keys with your preferred
+                combination.
+              </li>
+            </ol>
+            <div class="bindingLine">
+              <code id="bindingText"></code
+              ><button id="copyBinding">Copy binding</button>
+            </div>
+            <p id="guideFinish"></p>
+            <div class="row">
+              <button id="docs">Open documentation ↗</button
+              ><button id="copyCommand">Copy toggle command</button>
+            </div>
+          </div>
+          <div id="binding" hidden>
+            <h4>Dictation shortcut</h4>
+            <div class="row">
+              <button id="shortcut"></button
+              ><button id="defaultKey">Use default</button>
+            </div>
+            <small id="keyHint"></small>
+          </div>
+          <div class="row" id="toolStatus" hidden>
+            <small id="toolsLabel"></small
+            ><button id="checkTools">Check again</button>
+          </div>
+        </article>
+        <article>
+          <h3>Transcription</h3>
+          <div id="audio"></div>
+        </article>
+        <article>
+          <h3>Rewrite</h3>
+          <div class="field">
+            Style<button
+              class="pick"
+              id="mode"
+              aria-label="Rewrite style"
+            ></button>
+          </div>
+          <div id="rewrite"></div>
+          <label id="instruction"
+            >Instructions<textarea id="prompt" rows="5"></textarea>
+          </label>
+        </article>
+        <article>
+          <h3>Local history</h3>
+          <div class="field">
+            Keep transcripts for<button
+              id="days"
+              class="pick"
+              aria-label="Keep transcripts for"
+            ></button>
+          </div>
+          <small>Older transcripts are removed automatically.</small>
+        </article>
+      </section>
+      <div id="actions" hidden>
+        <button id="reset">Discard changes</button
+        ><button class="primary" id="save">Save changes</button>
+      </div>
+    </main>
+    <dialog id="keyDialog" aria-labelledby="keyTitle">
+      <h3 id="keyTitle">Record shortcut</h3>
+      <p>
+        Hold Ctrl, Alt, Shift or Super and press a key. Press Esc to cancel.
+      </p>
+      <div id="combo" tabindex="0" autofocus aria-live="polite"></div>
+      <p id="keyError" role="alert"></p>
+      <div class="row">
+        <button id="cancelKey">Cancel</button
+        ><button class="primary" id="applyKey" disabled>Save shortcut</button>
+      </div>
+    </dialog>
+    <dialog id="ruleDialog" aria-labelledby="ruleTitle">
+      <form id="ruleForm">
+        <h3 id="ruleTitle"></h3>
+        <p id="ruleHelp"></p>
+        <label
+          >When I say<input id="trigger" required autocomplete="off"
+        /></label>
+        <label
+          >Replace with<textarea id="replacement" rows="2" required></textarea>
+        </label>
+        <p id="ruleError" role="alert"></p>
+        <div class="row">
+          <button type="button" id="ruleCancel">Cancel</button
+          ><button class="primary" id="ruleSave">Save</button>
+        </div>
+      </form>
+    </dialog>
+    <div id="picker" popover="auto">
+      <input
+        id="filter"
+        type="search"
+        aria-label="Search options"
+        placeholder="Search"
+      />
+      <div id="items" role="menu"></div>
+    </div>
+    <output hidden></output>
+  </body>
+</html>

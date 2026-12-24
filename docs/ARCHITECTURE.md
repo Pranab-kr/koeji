@@ -2,20 +2,20 @@
 
 ## Decisions and experiments
 
-Windows first, Groq for both cloud stages, a 30-day history default and Clear all in Settings are confirmed. Rust is the implementation direction. GPUI is the preferred UI candidate. Verify focus, startup time and memory on real desktops before committing to platform-specific window APIs.
+The desktop build ships a single executable. Tauri owns the dashboard, single-instance activation and tray. Closing the window hides it. Quit requests daemon shutdown over IPC. The same executable accepts CLI commands and runs the non-activating GPUI overlay in a temporary process.
 
 ## Components
 
 | Cargo package | Responsibility |
 | --- | --- |
 | koeji-core | Session state, audio conversion, provider interfaces, snippet rules, rewrite modes and retention policy |
-| koeji-daemon | Single per-user process owning capture, hotkeys, credentials, storage, delivery and session lifetime |
-| koeji | Short-lived CLI for compositor bindings and manual control |
-| koeji-ui | GPUI recording pill and dashboard, opened on demand |
+| koeji-daemon | Rust library owning capture, hotkeys, credentials, storage, delivery and session lifetime |
+| koeji-cli | Short-lived CLI for compositor bindings and manual control |
+| koeji | Tauri dashboard, tray, process entry point and recording overlay |
 
-Phase 1 uses a single local Windows named pipe scoped to the current account SID. The first server instance owns the endpoint. Local programs running as that account can issue commands. Replies contain state, level, simulator and cleanup flags. The dashboard and pill run in separate GPUI processes and poll only while open. The pill requests no initial focus and intercepts mouse activation.
+Phase 1 uses a single local Windows named pipe scoped to the current account SID. The first server instance owns the endpoint. Local programs running as that account can issue commands. Replies contain state, level, simulator and cleanup flags. The dashboard polls when visible and the pill polls during a session. The pill requests no initial focus and intercepts mouse activation.
 
-The daemon owns a CPAL stream, a two-minute mono PCM buffer, a Windows hotkey and the tray menu. It encodes a 16-bit WAV at the device rate, then makes cancellable provider requests. The daemon assigns session IDs and ignores late results. Audio and transcript text stay out of the control pipe. The Linux daemon uses a mode 0600 Unix socket in a private XDG runtime directory. An exclusive file lock protects socket startup. Desktop shortcuts invoke the same CLI protocol as on Windows.
+The daemon owns a CPAL stream, a two-minute mono PCM buffer, and a Windows hotkey. It encodes a 16-bit WAV at the device rate, then makes cancellable provider requests. The daemon assigns session IDs and ignores late results. Audio and transcript text stay out of the control pipe. The Linux daemon uses a mode 0600 Unix socket in a private XDG runtime directory. An exclusive file lock protects socket startup. Desktop shortcuts invoke the same CLI protocol as on Windows.
 
 ## Session flow
 

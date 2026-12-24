@@ -39,7 +39,7 @@ enum Desktop {
 pub struct Target {
     desktop: Desktop,
     window: u64,
-    terminal: bool,
+    pub(crate) terminal: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -850,6 +850,9 @@ pub fn paste(text: &str, expected: Option<Target>, _explicit: bool) -> bool {
         return false;
     }
 
+    if dest.desktop != Desktop::X11 && !crate::helpers::installed("wl-paste") {
+        return false;
+    }
     let _paste_guard = PASTE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let pending = PENDING_RESTORE
         .lock()

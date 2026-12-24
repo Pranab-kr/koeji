@@ -171,7 +171,7 @@ impl History {
                 "Rewrite failed".into()
             } else {
                 r.get::<_, Option<String>>(6)?
-                    .map(|v| format!("Clean · {v}"))
+                    .map(|v| v.replace(" ? ", " · "))
                     .unwrap_or("Raw".into())
             };
             let details = format!(

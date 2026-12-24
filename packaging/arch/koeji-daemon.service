@@ -6,7 +6,7 @@ After=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/koeji-daemon
+ExecStart=/usr/bin/koeji --daemon
 Restart=on-failure
 RestartSec=2
 

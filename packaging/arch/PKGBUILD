@@ -2,11 +2,13 @@
 pkgname=koeji
 pkgver=0.1.0
 pkgrel=2
-pkgdesc="Lightweight Rust desktop voice dictation daemon, CLI and GPUI dashboard"
+pkgdesc="Koeji desktop voice dictation with a Tauri dashboard"
 arch=('x86_64')
 url="https://github.com/Pranab-kr/koeji"
 license=('MIT')
 depends=(
+    'webkit2gtk-4.1'
+    'libayatana-appindicator'
     'alsa-lib'
     'fontconfig'
     'freetype2'
@@ -64,8 +66,6 @@ package() {
         install -Dm644 "$root/$file" "$pkgdir/usr/share/doc/koeji/$file"
     done
     install -Dm755 "$srcdir/target/release/koeji" "$pkgdir/usr/bin/koeji"
-    install -Dm755 "$srcdir/target/release/koeji-daemon" "$pkgdir/usr/bin/koeji-daemon"
-    install -Dm755 "$srcdir/target/release/koeji-ui" "$pkgdir/usr/bin/koeji-ui"
     install -Dm644 "$root/packaging/arch/koeji-daemon.service" \
         "$pkgdir/usr/lib/systemd/user/koeji-daemon.service"
     install -Dm644 "$root/packaging/arch/koeji.desktop" \

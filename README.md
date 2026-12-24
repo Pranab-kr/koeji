@@ -2,86 +2,29 @@
 
 Koeji is a lightweight, fast Rust desktop voice dictation app for **Windows** with a **[Linux preview](docs/LINUX.md)** (Hyprland Wayland & KDE X11). Press a global shortcut, speak, and Koeji transcribes, cleans up, formats spoken lists, and pastes into your active app — fully **offline on-device** or with **cloud providers** (Groq, OpenAI, Gemini, or any OpenAI-compatible endpoint).
 
-> **Beta release (`v0.1.0-beta.1`)** — Prebuilt Windows x64 and Arch Linux `x86_64` packages are available on the [GitHub Releases](https://github.com/Pranab-kr/koeji/releases) page. See [RELEASE.md](RELEASE.md) for verification checksums and recovery notes.
+## Download and get started
+
+[Download Koeji beta 2 for Windows x64](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0-beta.2/koeji-0.1.0-beta.2-windows-x86_64.zip) ? [Release notes and checksum](https://github.com/Pranab-kr/koeji/releases/tag/v0.1.0-beta.2) ? [Linux build and setup](docs/LINUX.md)
+
+Quit the previous version from the tray and stop any standalone daemon. Extract the ZIP into a new folder and run **koeji.exe**. The unsigned Windows build requires WebView2. The dashboard, background service and CLI now ship in one executable.
+
+1. Open **Settings → Transcription**, select a provider and paste a key. Choose a model from the returned catalog or enter a model ID manually. Compatible providers need the full endpoint first. Only use endpoints you trust.
+2. Choose **Rewrite** if you want edited output. Click **Save changes**. Local models require the setup below.
+3. Focus an editor and press **Ctrl+Alt+K** on Windows or X11 to start and stop. Record your own shortcut in **Settings → Recording**. On Wayland, use the manual shortcut guide under **Settings → Recording** to copy a binding for your compositor. Click × to cancel or ✓ to finish.
+4. Close the dashboard to keep dictating. Reopen it from the tray or launch Koeji again. **Quit Koeji** stops the daemon. The recording overlay runs temporarily from the same executable.
+
+Run `koeji --simulate` with the app closed to try the interface without a microphone or a key. Use `koeji --daemon` only for a standalone background service without the dashboard.
 
 ## Features
 
 - **Independent speech & rewrite stages** — mix local and cloud freely (e.g., local Parakeet + local OpenWhispr, Groq Whisper + local OpenWhispr, or Groq + Gemini).
-- **Offline CPU inference** — Whisper Base (148 MB) or Parakeet TDT 0.6B v3 (672 MB) for transcription, plus OpenWhispr 0.8B (default), Qwen 3.5 0.8B, or SpeakoFlow Mini 0.8B for rewriting. Models unload immediately after each request so idle RAM stays under ~20 MiB.
+- **Offline CPU inference** — Whisper Base (148 MB) or Parakeet TDT 0.6B v3 (672 MB) for transcription, plus OpenWhispr 0.8B (default), Qwen 3.5 0.8B, or SpeakoFlow Mini 0.8B for rewriting. Models unload immediately after each request.
 - **Smart cleanup & list formatting** — removes fillers (`uh`, `um`), repeats, and false starts; resolves self-corrections; automatically formats spoken enumerations (`first one is ..., second one is ..., third one is ...`, `step one ..., step two ...`) into numbered lists (`1.`, `2.`, `3.`) for both local and cloud providers.
 - **Snippets & dictionary rules** — deterministic phrase replacements with literal multiline snippet protection during AI cleanup.
-- **Compact floating pill & GPUI dashboard** — borderless recording overlay that auto-dismisses ~1.5s after paste, plus searchable 30-day local SQLite history and a 52-week activity heatmap.
+- **Compact floating pill & Tauri dashboard** — borderless recording overlay that auto-dismisses ~1.5s after paste, plus searchable local SQLite history with configurable retention and a 52-week activity heatmap.
+- **Speech detection** ? the meter follows detected speech. Recordings with no detected speech stop before transcription and paste.
+- **Linux setup** ? copy a Wayland binding from Settings, install missing clipboard or input tools with your package manager and click **Refresh**. Koeji leaves compositor configuration untouched.
 - **Safe delivery & recovery** — audio stays in memory only (never written to disk). If focus changed before paste, use **Copy**, **Retry**, or **Copy last** from the tray/CLI without re-recording.
-
----
-
-## Quick Start (Prebuilt Beta Binaries)
-
-Download the latest release from [GitHub Releases](https://github.com/Pranab-kr/koeji/releases) and verify its `SHA256SUMS`.
-
-### Windows x64
-
-1. Extract `koeji-0.1.0-2-windows-x86_64.zip` into a writable folder and open PowerShell in that folder.
-2. **Option A — Fully offline (recommended for local testing):** install Python 3 + [uv](https://docs.astral.sh/uv/), download the local models once, and launch:
-   ```powershell
-   py scripts/setup-local.py parakeet rewrite
-   .\koeji-daemon.exe --local parakeet --clean
-   ```
-3. **Option B — Cloud transcription (Groq):**
-   ```powershell
-   .\koeji-daemon.exe --set-key Groq
-   .\koeji-daemon.exe
-   ```
-4. Focus any editor (e.g. Notepad), press **`Ctrl+Alt+K`**, speak, and press **`Ctrl+Alt+K`** again to transcribe and paste.
-
-### Arch Linux `x86_64`
-
-```sh
-sudo pacman -U ./koeji-0.1.0-2-x86_64.pkg.tar.zst
-export KOEJI_LOCAL_DIR="$HOME/.local/share/koeji/local"
-python3 /usr/share/doc/koeji/scripts/setup-local.py parakeet rewrite --root "$KOEJI_LOCAL_DIR"
-koeji-daemon --local parakeet --clean
-```
-
-Bind `koeji toggle` to a compositor shortcut and install clipboard helpers using the [Linux setup guide](docs/LINUX.md).
-
----
-
-## Checking the Desktop Interface (Dashboard & Pill)
-
-### From a prebuilt Windows folder
-
-```powershell
-# Open the GPUI desktop dashboard (History, Heatmap, Settings, Snippets)
-.\koeji-ui.exe
-
-# Or test the floating pill + dashboard offline without a mic or API key:
-.\koeji-daemon.exe --simulate
-```
-
-In a second PowerShell window while the daemon is running:
-
-```powershell
-.\koeji-ui.exe            # Open the desktop dashboard
-.\koeji.exe toggle        # Show / toggle the floating dictation pill
-.\koeji.exe status        # Check current daemon state
-.\koeji.exe quit          # Stop the daemon cleanly
-```
-
-### From a source checkout (`target\debug`)
-
-```powershell
-# Terminal 1 — start daemon (local offline or --simulate)
-.\target\debug\koeji-daemon.exe --local parakeet --clean
-# or: .\target\debug\koeji-daemon.exe --simulate
-
-# Terminal 2 — open desktop dashboard or control the pill
-.\target\debug\koeji-ui.exe
-.\target\debug\koeji.exe toggle
-.\target\debug\koeji.exe quit
-```
-
-On Windows you can also click the **Koeji tray icon** to open the dashboard or right-click it for **Copy last**. Closing the dashboard keeps the daemon running in the background.
 
 ---
 
@@ -110,16 +53,16 @@ Setup verifies SHA-256 checksums and installs weights under `local/` (or `--root
 
 ```powershell
 # Parakeet + OpenWhispr Clean (recommended)
-.\koeji-daemon.exe --local parakeet --clean
+.\koeji.exe --local parakeet --clean
 
 # Whisper Base + OpenWhispr Clean
-.\koeji-daemon.exe --local whisper --clean
+.\koeji.exe --local whisper --clean
 
 # Switch local rewriter (openwhispr | qwen | speakoflow)
-.\koeji-daemon.exe --local parakeet --rewriter qwen
+.\koeji.exe --local parakeet --rewriter qwen
 
 # Raw transcription only (no rewrite)
-.\koeji-daemon.exe --local parakeet
+.\koeji.exe --local parakeet
 ```
 
 To run the automated Windows microphone-to-editor smoke test (close any running daemon first):
@@ -132,11 +75,11 @@ py scripts/local-smoke.py --speak
 
 ## Cloud Providers & Rewrite Modes
 
-Open the dashboard (**Settings → Transcription and rewrite**) to configure **Audio** and **Text** providers independently, pick a rewrite mode (**Raw**, **Clean**, **Structured**, or **Custom**), and click **Save profile**.
+Open the dashboard (**Settings → Transcription and rewrite**) to configure **Audio** and **Text** providers independently, pick a rewrite mode (**Raw**, **Clean**, **Structured**, or **Custom**), and click **Save changes**.
 
-> **Note:** On a brand-new profile without saved settings, `--clean` defaults to **Groq** for Audio and **Local / OpenWhispr** for Text. To use a cloud LLM for rewriting too, select **Groq**, **OpenAI**, **Gemini**, or **Compatible** under **Settings → Clean → Text** and save.
+> **Note:** On a brand-new profile without saved settings, `--clean` defaults to **Groq** for Audio and **Local / OpenWhispr** for Text. To use a cloud LLM for rewriting too, select **Groq**, **OpenAI**, **Gemini**, or **Compatible** under **Settings → Rewrite** and save.
 
-Store API keys once per service in the OS credential store (Windows Credential Manager / Linux kernel keyring) using `koeji-daemon --set-key NAME` (omit `NAME` for Groq). Non-empty environment variables override saved keys:
+Store API keys once per service in the OS credential store (Windows Credential Manager / Linux kernel keyring) using `koeji --set-key NAME` (omit `NAME` for Groq). Non-empty environment variables override saved keys:
 
 | Service (`NAME`) | Environment variable | Used for |
 | --- | --- | --- |
@@ -152,7 +95,7 @@ Compatible endpoints accept a full URL per stage (HTTPS, or `http://` on loopbac
 
 ## Build from Source
 
-Requires stable Rust (edition 2024). On Windows, install Visual Studio C++ Build Tools and the Windows SDK. Always build the full workspace so `koeji-daemon` can launch `koeji-ui` beside it:
+Requires stable Rust (edition 2024). On Windows, install Visual Studio C++ Build Tools and the Windows SDK. Build and test the workspace:
 
 ```powershell
 cargo build --locked --workspace
@@ -170,7 +113,7 @@ py scripts/build-windows.py
 
 ## CLI & Daemon Reference
 
-### Daemon flags (`koeji-daemon`)
+### Daemon flags (`koeji`)
 
 | Flag | Effect |
 | --- | --- |
@@ -198,7 +141,7 @@ koeji quit         # Shut down the daemon
 
 ### Snippets & dictionary rules
 
-Edit a copy of [docs/rules.example.json](docs/rules.example.json) or manage rules in **Dashboard → Settings → Snippets and dictionary**:
+Edit a copy of [docs/rules.example.json](docs/rules.example.json) or manage rules in **Vocabulary**:
 
 ```sh
 koeji rules preview docs/rules.example.json "co jee, my sign off"
@@ -214,7 +157,7 @@ Triggers are case-insensitive whole-phrase matches (longest match wins). Diction
 
 - Audio is buffered in RAM only and discarded immediately after transcription.
 - Retained raw and final transcripts are stored in an unencrypted local SQLite database (`%LOCALAPPDATA%\Koeji\history.sqlite3` on Windows, `$XDG_DATA_HOME/koeji/history.sqlite3` on Linux) for **30 days** by default (configurable to 7, 30, 90, or 365 days).
-- **Settings → Local history → Clear all history** permanently erases stored transcripts, activity counts, and `Copy last` while preserving settings, snippets, credentials, and local models.
+- **History → Clear history** permanently erases stored transcripts, activity counts, and `Copy last` while preserving settings, snippets, credentials, and local models.
 
 ## Documentation
 

@@ -1,6 +1,6 @@
-﻿# Linux desktop preview
+# Linux desktop preview
 
-Run the daemon inside your graphical login session. It uses CPAL through ALSA, a private Unix socket at `$XDG_RUNTIME_DIR/koeji.sock`, and a separate GPUI process for the dashboard and recording indicator. Only one daemon can hold the socket lock. The desktop owns the global shortcut.
+Run `koeji` in your graphical session. One executable contains the Tauri dashboard, daemon, CLI and native recording overlay. The tray needs an AppIndicator host. Launch the app again to reopen a hidden dashboard if the desktop lacks one. Use `koeji quit` to stop it. The daemon uses ALSA and a private socket at `$XDG_RUNTIME_DIR/koeji.sock`. The included systemd unit is optional for headless use. Leave it disabled for ordinary desktop use.
 
 ## Arch Linux (`pacman`)
 
@@ -22,27 +22,28 @@ Install the optional paste/clipboard helpers for your session:
 - **Hyprland (Wayland):** `sudo pacman -S wl-clipboard` (optional fallback: `wtype`)
 - **KDE Plasma (X11):** `sudo pacman -S xdotool xclip xorg-xprop`
 
-Then configure your Groq key and enable the systemd user daemon:
+Open Koeji and configure your provider in Settings. The default X11 shortcut is Ctrl+Alt+K. On Wayland, configure the shortcut manually in your compositor. Go to **Settings → Recording** and select Hyprland Lua, Hyprland legacy, Niri, Sway or another Wayland desktop. Copy a binding or the `koeji toggle` command. The app never modifies your compositor configuration.
 
-```sh
-koeji-daemon --set-key
-systemctl --user enable --now koeji-daemon
-```
+Koeji checks the desktop’s clipboard and input programs on startup. If it reports missing tools, install the indicated packages and click **Refresh**. You can also use **Check again** in Recording. The check looks for executables on Koeji’s PATH. If your setup requires a separate service such as ydotoold, make sure that service is running.
+
+## Other Wayland compositors
+
+For Niri, add `Ctrl+Alt+K { spawn "koeji" "toggle"; }` inside the `binds` block in `~/.config/niri/config.kdl`. For Sway, add `bindsym Ctrl+Mod1+k exec koeji toggle` to `~/.config/sway/config`. Reload the configuration. Ensure `koeji` is on your compositor’s PATH. For paste shortcuts outside Hyprland, install wtype, dotool, or ydotool with ydotoold.
 
 ## Build and launch
 
 Use a current stable Rust toolchain, pkg-config, a C compiler, ALSA, Fontconfig, FreeType, XKB Common, X11/XCB and Wayland development packages, and a working Vulkan driver. For Debian or Ubuntu, a starting set is
 
 ```sh
-sudo apt install build-essential pkg-config libasound2-dev libfontconfig-dev libfreetype-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libx11-xcb-dev libvulkan-dev
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libasound2-dev libfontconfig-dev libfreetype-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libx11-xcb-dev libvulkan-dev
 cargo build --locked --workspace
 export PATH="$PWD/target/debug:$PATH"
-koeji-daemon --simulate
+koeji --simulate
 ```
 
-Keep all three executables together. Run `koeji-ui` from another terminal to view history. In simulator mode use `koeji start`, `koeji stop` and `koeji copy-last`. Use a desktop binding to test Retry with the editor still focused. The simulator never automatically inserts its sample. Run `koeji quit` before switching modes.
+Run `koeji` from another terminal to view history. In simulator mode use `koeji start`, `koeji stop` and `koeji copy-last`. Use a desktop binding to test Retry with the editor still focused. The simulator never automatically inserts its sample. Run `koeji quit` before switching modes.
 
-For real recordings run `koeji-daemon --set-key` and then `koeji-daemon` or `koeji-daemon --clean`. New Clean profiles require `python3 scripts/setup-local.py rewrite` for local OpenWhispr. Raw needs no local model when using Groq. Linux uses the kernel keyring, which does not survive reboot. The daemon also accepts an existing `GROQ_API_KEY` environment variable. Audio is sent to the selected transcription provider when recording ends. See [provider settings](../README.md#providers-and-rewrite-profiles) for additional credentials and rewrite modes. Use `--list-mics` and `--mic "exact device name"` if the default ALSA device is unsuitable.
+For real recordings run `koeji --set-key` and then `koeji` or `koeji --clean`. New Clean profiles require `python3 scripts/setup-local.py rewrite` for local OpenWhispr. Raw needs no local model when using Groq. Linux uses the kernel keyring, which does not survive reboot. The daemon also accepts an existing `GROQ_API_KEY` environment variable. Audio is sent to the selected transcription provider when recording ends. See [provider settings](../README.md#cloud-providers--rewrite-modes) for additional credentials and rewrite modes. Use `--list-mics` and `--mic "exact device name"` if the default ALSA device is unsuitable.
 
 SQLite history and settings live in `$XDG_DATA_HOME/koeji`, defaulting to `~/.local/share/koeji`. Simulator and live data are separate. History is unencrypted.
 
@@ -74,8 +75,8 @@ The pill is a non-activating X11 popup. The daemon checks the active X11 window 
 
 ## Delivery and recovery
 
-Both paths check the active window again before pasting. They cannot confirm the cursor is inside an editable control. Known terminal emulators (including Konsole, Kitty, Alacritty, Ghostty, Foot, WezTerm, GNOME Terminal/Console/Ptyxis, Tilix, Yakuake, xterm/urxvt, Warp, Tabby and Hyprland `terminal`-tagged windows) receive `Ctrl+Shift+V`; other targets receive `Ctrl+V`. Check the result before using Retry. Do not dictate commands into a live shell during testing.
+Both paths check the active window again before pasting. For automatic delivery outside known terminals, Koeji checks AT-SPI for a focused editable control. If the app does not expose one, use Copy or focus the intended editor and choose Retry. Retry explicitly sends the paste shortcut without the AT-SPI check. “Paste sent” means a shortcut was dispatched. Only the target app can confirm insertion. Known terminal emulators (including Konsole, Kitty, Alacritty, Ghostty, Foot, WezTerm, GNOME Terminal/Console/Ptyxis, Tilix, Yakuake, xterm/urxvt, Warp, Tabby and Hyprland `terminal`-tagged windows) receive `Ctrl+Shift+V`; other targets receive `Ctrl+V`. Check the result before using Retry. Do not dictate commands into a live shell during testing.
 
 When the user belongs to the `input` group, Koeji passively reads `/dev/input/event*` via `EVIOCGKEY` to wait briefly until held hotkey modifiers are released before sending the paste chord; otherwise it degrades silently without needing extra permissions.
 
-Koeji snapshots the preferred prior clipboard representation (preferring UTF-8 plain text when offered alongside HTML/metadata, or preserving binary formats such as PNG images up to 32 MiB) with a bounded process-group timeout so frozen selection owners never stall the daemon. After 600 ms, Koeji verifies the clipboard still holds its transcript before restoring the original content (or clearing an originally empty clipboard), while keeping any newer copy made in the meantime. Rapid back-to-back pastes preserve the original user clipboard rather than an intermediate transcript. Explicit Copy replaces clipboard contents. Use Copy last when injection fails or the target changed. Bind `koeji cancel` for keyboard cancellation. Windows tray controls are not available on Linux.
+Koeji snapshots the preferred prior clipboard representation (preferring UTF-8 plain text when offered alongside HTML/metadata, or preserving binary formats such as PNG images up to 32 MiB) with a bounded process-group timeout so frozen selection owners never stall the daemon. After 600 ms, Koeji verifies the clipboard still holds its transcript before restoring the original content (or clearing an originally empty clipboard), while keeping any newer copy made in the meantime. Rapid back-to-back pastes preserve the original user clipboard rather than an intermediate transcript. Explicit Copy replaces clipboard contents. Use Copy last when injection fails or the target changed. Bind `koeji cancel` for keyboard cancellation. The tray menu also supports dictation, cancel, copy and quit.

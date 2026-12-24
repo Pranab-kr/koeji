@@ -1,5 +1,5 @@
 #[cfg(any(windows, target_os = "linux"))]
-fn main() -> std::process::ExitCode {
+pub fn run() -> std::process::ExitCode {
     use koeji_core::{Command, State, ipc};
     use std::process::ExitCode;
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -42,7 +42,7 @@ fn main() -> std::process::ExitCode {
     }
 }
 #[cfg(not(any(windows, target_os = "linux")))]
-fn main() {
+pub fn run() {
     eprintln!("This prototype requires Windows or Linux.");
 }
 

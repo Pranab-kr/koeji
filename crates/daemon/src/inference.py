@@ -68,9 +68,7 @@ def rewrite(path, data):
 
 def generate(model, path, request):
     prompt, text = request["prompt"], request["text"]
-    if path.name.startswith("openwhispr-"):
-        text = f"<transcript>\n{text}\n</transcript>"
-    elif path.name.startswith("SpeakoFlow-"):
+    if path.name.startswith("SpeakoFlow-"):
         prompt = path.with_name("speakoflow-prompt.txt").read_text(encoding="utf-8")
     # All three GGUF templates default to non-thinking generation.
     # Short dictation can trigger repetition loops. Never deliver partial text.

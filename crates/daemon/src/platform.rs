@@ -16,12 +16,11 @@ use windows_sys::{
         Foundation::*,
         Security::*,
         System::{DataExchange::*, Threading::*},
-        UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
+        UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
     },
     core::w,
 };
 
-const TRAY: u32 = WM_APP + 9;
 const MAX_SNAPSHOT_BYTES: usize = 32 * 1024 * 1024;
 const CLIPBOARD_SETTLE_MS: u64 = 30;
 const RESTORE_DELAY_MS: u64 = 550;
@@ -37,8 +36,8 @@ struct PendingRestore {
     records: Vec<(u32, Vec<u8>)>,
 }
 
-pub struct Tray(u32, Option<std::thread::JoinHandle<()>>);
-impl Drop for Tray {
+pub struct Hotkey(u32, Option<std::thread::JoinHandle<()>>);
+impl Drop for Hotkey {
     fn drop(&mut self) {
         if unsafe { PostThreadMessageW(self.0, WM_QUIT, 0, 0) } != 0
             && let Some(thread) = self.1.take()
@@ -47,7 +46,7 @@ impl Drop for Tray {
         }
     }
 }
-pub fn start(shortcut: &str, tx: UnboundedSender<Event>) -> Result<Tray, String> {
+pub fn start(shortcut: &str, tx: UnboundedSender<Event>) -> Result<Hotkey, String> {
     let (flags, key) = hotkey(shortcut)?;
     let (ready, rx) = std::sync::mpsc::channel();
     let thread = std::thread::spawn(move || unsafe {
@@ -72,58 +71,11 @@ pub fn start(shortcut: &str, tx: UnboundedSender<Event>) -> Result<Tray, String>
             )));
             return;
         }
-        let mut icon = NOTIFYICONDATAW {
-            cbSize: size_of::<NOTIFYICONDATAW>() as u32,
-            hWnd: hwnd,
-            uID: 1,
-            uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP,
-            uCallbackMessage: TRAY,
-            hIcon: LoadIconW(null_mut(), IDI_APPLICATION),
-            ..Default::default()
-        };
-        for (to, c) in icon
-            .szTip
-            .iter_mut()
-            .zip("Koeji • right-click for Copy last".encode_utf16())
-        {
-            *to = c;
-        }
-        if Shell_NotifyIconW(NIM_ADD, &icon) == 0 {
-            eprintln!("Tray unavailable. Use koeji copy-last.")
-        }
         let _ = ready.send(Ok(GetCurrentThreadId()));
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
             let action = match msg.message {
                 WM_HOTKEY => Some(Event::Request(Command::Toggle, None)),
-                TRAY if msg.lParam as u32 == WM_LBUTTONUP => Some(Event::Dashboard),
-                TRAY if msg.lParam as u32 == WM_RBUTTONUP => {
-                    let menu = CreatePopupMenu();
-                    AppendMenuW(menu, MF_STRING, 1, w!("Copy last"));
-                    AppendMenuW(menu, MF_STRING, 2, w!("Open Koeji"));
-                    AppendMenuW(menu, MF_STRING, 3, w!("Cancel"));
-                    AppendMenuW(menu, MF_STRING, 4, w!("Quit"));
-                    let mut pt = POINT::default();
-                    GetCursorPos(&mut pt);
-                    SetForegroundWindow(hwnd);
-                    let id = TrackPopupMenu(
-                        menu,
-                        TPM_RETURNCMD | TPM_RIGHTBUTTON,
-                        pt.x,
-                        pt.y,
-                        0,
-                        hwnd,
-                        null_mut(),
-                    );
-                    DestroyMenu(menu);
-                    match id {
-                        1 => Some(Event::Request(Command::Copy, None)),
-                        2 => Some(Event::Dashboard),
-                        3 => Some(Event::Request(Command::Cancel, None)),
-                        4 => Some(Event::Exit),
-                        _ => None,
-                    }
-                }
                 _ => {
                     DispatchMessageW(&msg);
                     None
@@ -133,9 +85,8 @@ pub fn start(shortcut: &str, tx: UnboundedSender<Event>) -> Result<Tray, String>
                 let _ = tx.send(event);
             }
         }
-        Shell_NotifyIconW(NIM_DELETE, &icon);
     });
-    Ok(Tray(rx.recv().map_err(|e| e.to_string())??, Some(thread)))
+    Ok(Hotkey(rx.recv().map_err(|e| e.to_string())??, Some(thread)))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -197,7 +148,7 @@ pub fn target() -> Option<Target> {
 }
 
 pub fn capture_target() -> Option<Target> {
-    target()
+    target().filter(|dest| editable_target(*dest))
 }
 
 pub fn same_target(a: Option<Target>, b: Option<Target>) -> bool {
@@ -232,66 +183,65 @@ fn is_shell_surface(class: &str) -> bool {
     )
 }
 
-// Fail-open suitability check: block only controls we know cannot or should not
-// receive unattended dictation (desktop/taskbar, passwords, chrome buttons,
-// explicitly read-only inputs). Chromium, Electron, WinUI, terminals and custom
-// editors often omit hwndCaret or ValuePattern and should still paste smoothly.
-fn known_unsuitable_target(dest: Target) -> bool {
-    if is_shell_surface(&window_class(dest.window as HWND)) {
-        return true;
-    }
-    if dest.caret != 0 {
+// A successful SendInput call says nothing about whether the control accepts text.
+// Prefer the focused accessibility element over a possibly stale window caret.
+fn editable_target(dest: Target) -> bool {
+    use windows::Win32::{System::Com::*, UI::Accessibility::*};
+    if is_shell_surface(&window_class(dest.window as HWND)) || dest.focus == 0 {
         return false;
     }
-    use windows::Win32::{System::Com::*, UI::Accessibility::*};
+    let terminal = paste_shortcut(dest) != PasteShortcut::CtrlV
+        || window_class(dest.window as HWND) == "ConsoleWindowClass";
+    let native_caret = dest.caret != 0 && dest.caret == dest.focus;
     thread_local! {
         static AUTOMATION: Option<IUIAutomation> = unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()
         };
     }
-    unsafe {
-        let check = |automation: &IUIAutomation| -> windows::core::Result<bool> {
+    let check = |automation: &IUIAutomation| -> windows::core::Result<bool> {
+        unsafe {
             let focused = automation.GetFocusedElement()?;
-            if focused.CurrentIsPassword()?.as_bool() {
-                return Ok(true);
+            if focused.CurrentIsPassword()?.as_bool() || !focused.CurrentIsEnabled()?.as_bool() {
+                return Ok(false);
             }
             let kind = focused.CurrentControlType()?;
-            const NON_EDITABLE: &[UIA_CONTROLTYPE_ID] = &[
-                UIA_ButtonControlTypeId,
-                UIA_CheckBoxControlTypeId,
-                UIA_RadioButtonControlTypeId,
-                UIA_MenuControlTypeId,
-                UIA_MenuBarControlTypeId,
-                UIA_MenuItemControlTypeId,
-                UIA_SliderControlTypeId,
-                UIA_ScrollBarControlTypeId,
-                UIA_ThumbControlTypeId,
-                UIA_TabItemControlTypeId,
-                UIA_TitleBarControlTypeId,
-                UIA_ToolBarControlTypeId,
-                UIA_HyperlinkControlTypeId,
-                UIA_ImageControlTypeId,
-                UIA_SeparatorControlTypeId,
-                UIA_StatusBarControlTypeId,
-                UIA_HeaderControlTypeId,
-                UIA_HeaderItemControlTypeId,
-                UIA_SplitButtonControlTypeId,
-            ];
-            if NON_EDITABLE.contains(&kind) {
-                return Ok(true);
-            }
-            if (kind == UIA_EditControlTypeId || kind == UIA_ComboBoxControlTypeId)
-                && let Ok(value) =
-                    focused.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
-                && value.CurrentIsReadOnly()?.as_bool()
+            if let Ok(value) =
+                focused.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
             {
+                if value.CurrentIsReadOnly()?.as_bool() {
+                    return Ok(false);
+                }
+                return Ok([
+                    UIA_EditControlTypeId,
+                    UIA_DocumentControlTypeId,
+                    UIA_ComboBoxControlTypeId,
+                    UIA_CustomControlTypeId,
+                ]
+                .contains(&kind));
+            }
+            if terminal {
                 return Ok(true);
             }
-            Ok(false)
-        };
-        AUTOMATION.with(|client| client.as_ref().is_some_and(|c| check(c).unwrap_or(false)))
-    }
+            if kind == UIA_EditControlTypeId {
+                return Ok(true);
+            }
+            Ok(native_caret
+                && [
+                    UIA_CustomControlTypeId,
+                    UIA_PaneControlTypeId,
+                    UIA_DocumentControlTypeId,
+                    UIA_WindowControlTypeId,
+                ]
+                .contains(&kind))
+        }
+    };
+    AUTOMATION.with(|client| {
+        client
+            .as_ref()
+            .and_then(|c| check(c).ok())
+            .unwrap_or(native_caret || terminal)
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -499,7 +449,7 @@ fn clipboard_has_token(marker: u32, token: &[u8; 8]) -> bool {
     raw::get_vec(marker, &mut data).is_ok() && data.as_slice() == token
 }
 
-pub fn paste(text: &str, expected: Option<Target>, explicit: bool) -> bool {
+pub fn paste(text: &str, expected: Option<Target>, _explicit: bool) -> bool {
     let Some(dest) = expected else {
         eprintln!("Paste skipped: no original target");
         return false;
@@ -512,7 +462,7 @@ pub fn paste(text: &str, expected: Option<Target>, explicit: bool) -> bool {
         eprintln!("Paste skipped: target window is elevated (Administrator)");
         return false;
     }
-    if !explicit && known_unsuitable_target(dest) {
+    if !editable_target(dest) {
         eprintln!("Paste skipped: focused control is not editable");
         return false;
     }
@@ -522,7 +472,7 @@ pub fn paste(text: &str, expected: Option<Target>, explicit: bool) -> bool {
         || same_focus(dest),
         || {
             wait_and_clear_modifiers(shortcut);
-            same_focus(dest) && send_paste(shortcut)
+            same_focus(dest) && editable_target(dest) && same_focus(dest) && send_paste(shortcut)
         },
     )
 }
@@ -708,20 +658,40 @@ fn send_paste(shortcut: PasteShortcut) -> bool {
 }
 
 fn hotkey(value: &str) -> Result<(u32, u32), String> {
-    let invalid =
-        || format!("Invalid shortcut {value}. Use Ctrl, Alt or Shift plus a letter or digit.");
+    let invalid = || {
+        format!(
+            "Invalid shortcut {value}. Use a modifier and a letter, digit, arrow, function key, Enter or Space."
+        )
+    };
     let upper = value.to_ascii_uppercase();
     let mut parts = upper.split('+');
     let key = parts.next_back().ok_or_else(invalid)?;
-    if key.len() != 1 || !key.as_bytes()[0].is_ascii_alphanumeric() {
-        return Err(invalid());
-    }
+    let code = match key {
+        "SPACE" => VK_SPACE,
+        "ENTER" => VK_RETURN,
+        "ARROWLEFT" => VK_LEFT,
+        "ARROWRIGHT" => VK_RIGHT,
+        "ARROWUP" => VK_UP,
+        "ARROWDOWN" => VK_DOWN,
+        s if s.len() == 1 && s.as_bytes()[0].is_ascii_alphanumeric() => u16::from(s.as_bytes()[0]),
+        s if s.starts_with('F') => {
+            VK_F1
+                + s[1..]
+                    .parse::<u16>()
+                    .ok()
+                    .filter(|v| (1..=24).contains(v))
+                    .ok_or_else(invalid)?
+                - 1
+        }
+        _ => return Err(invalid()),
+    };
     let mut flags = 0;
     for part in parts {
         let flag = match part {
             "CTRL" => MOD_CONTROL,
             "ALT" => MOD_ALT,
             "SHIFT" => MOD_SHIFT,
+            "SUPER" => MOD_WIN,
             _ => return Err(invalid()),
         };
         if flags & flag != 0 {
@@ -732,7 +702,7 @@ fn hotkey(value: &str) -> Result<(u32, u32), String> {
     if flags == 0 {
         return Err(invalid());
     }
-    Ok((flags | MOD_NOREPEAT, key.as_bytes()[0] as u32))
+    Ok((flags | MOD_NOREPEAT, u32::from(code)))
 }
 
 #[test]
@@ -808,6 +778,8 @@ fn shortcut_validation() {
         hotkey("ctrl+Alt+k").unwrap(),
         (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 75)
     );
+    assert_eq!(hotkey("Ctrl+Space").unwrap().1, u32::from(VK_SPACE));
+    assert_eq!(hotkey("Super+F7").unwrap().1, u32::from(VK_F7));
     for bad in ["K", "Ctrl+", "Alt+ab", "Ctrl+Ctrl+A", "Oops+F"] {
         assert!(hotkey(bad).is_err())
     }

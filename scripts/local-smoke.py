@@ -77,7 +77,7 @@ with tempfile.TemporaryDirectory() as tmp:
     entry = tk.Text(root, width=76, height=4)
     entry.pack(padx=10, pady=10)
     root.update()
-    daemon = sp.Popen([binary / ("koeji-daemon" + suffix), "--local", args.model, "--rewriter", args.rewriter],
+    daemon = sp.Popen([binary / ("koeji" + suffix), "--daemon", "--local", args.model, "--rewriter", args.rewriter],
                       env=env, creationflags=flags)
     ready = False
     try:
