@@ -12,7 +12,7 @@ from pathlib import Path
 
 PKGNAME = "koeji"
 PKGVER = "0.1.0"
-PKGREL = "2"
+PKGREL = "3"
 ARCH = "x86_64"
 PKGDESC = "Koeji desktop voice dictation with a Tauri dashboard"
 URL = "https://github.com/Pranab-kr/koeji"
