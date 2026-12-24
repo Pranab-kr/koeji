@@ -18,5 +18,10 @@ jobs:
       - run: rustup component add clippy
       - run: cargo clippy --workspace --locked --all-targets -- -D warnings
       - run: cargo test --locked --workspace
-      - run: cargo build --locked --workspace
-      - run: xvfb-run -a /usr/bin/python3 scripts/x11-smoke.py
+      - run: cargo build --locked --workspace --release
+      - run: KOEJI_BIN_DIR=target/release xvfb-run -a /usr/bin/python3 scripts/x11-smoke.py
+      - run: python3 scripts/build-linux.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: koeji-linux-x86_64
+          path: dist/koeji-*-linux-x86_64.tar.gz

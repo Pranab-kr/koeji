@@ -1,8 +1,8 @@
 # Koeji v0.1.0-beta.2
 
-This prerelease includes a portable Windows x64 ZIP. Linux users can build from the tagged source. See the [Linux guide](docs/LINUX.md) for prerequisites.
+This prerelease includes prebuilt binaries for **Windows x64** (`.zip`), **Arch Linux x86_64** (`.pkg.tar.zst`), and **generic Linux x86_64** (`.tar.gz`, built on Ubuntu 24.04 for glibc 2.39+ distributions). See the [Linux guide](docs/LINUX.md) for desktop prerequisites.
 
-Use a writable user directory. Packages contain one application executable and setup helpers. No model weights, recordings, history or credentials are bundled. In current source builds, open Settings → Transcription, select Local and a model, optionally configure Rewrite, then click Set up & save. Setup needs internet access the first time. Use Retry after a failed download. The optional manual commands below also work with beta 2 and require Python 3 and uv. The default for local Clean is OpenWhispr with automatic spoken-list formatting. Recordings without detected speech are skipped.
+Use a writable user directory. Packages contain one application executable and setup helpers. No model weights, recordings, history or credentials are bundled. Open **Settings → Transcription**, select **Local** and a model, optionally configure **Rewrite**, then click **Set up & save**. Koeji installs Python, dependencies, and models automatically with progress and **Retry** on errors (internet required for first-time setup). Closing the dashboard unloads the WebView to keep tray memory around ~5 MiB while dictation and hotkeys remain active. The optional manual commands below also work and require Python 3 and `uv`. The default for local Clean is OpenWhispr with automatic spoken-list formatting. Recordings without detected speech are skipped.
 
 ## Windows x64
 
@@ -13,15 +13,27 @@ py scripts/setup-local.py parakeet rewrite
 .\koeji.exe --local parakeet --clean
 ```
 
-Focus Notepad and use Ctrl+Alt+K to start and stop speaking. Open the dashboard via the tray or run `.\koeji.exe`. Use `.\koeji.exe status` or `.\koeji.exe quit` in a second terminal. Record a different shortcut in Settings ? Recording.
+Focus Notepad and use Ctrl+Alt+K to start and stop speaking. Open the dashboard via the tray or run `.\koeji.exe`. Use `.\koeji.exe status` or `.\koeji.exe quit` in a second terminal. Record a different shortcut in Settings → Recording.
 
-## Arch Linux x86_64 (build from source)
+## Arch Linux x86_64
 
-From the repository root, build the package first with `cd packaging/arch && KOEJI_SRC=$(git rev-parse --show-toplevel) makepkg -si`.
+Download `koeji-0.1.0-4-x86_64.pkg.tar.zst` and install with `sudo pacman -U ./koeji-0.1.0-4-x86_64.pkg.tar.zst` (or build from source with `cd packaging/arch && KOEJI_SRC=$(git rev-parse --show-toplevel) makepkg -si`).
+
+## Other Linux x86_64 distributions
+
+Download and extract `koeji-0.1.0-beta.2-linux-x86_64.tar.gz` (built on Ubuntu 24.04; requires glibc 2.39+, `webkit2gtk-4.1`, `libayatana-appindicator3`, ALSA, and Vulkan).
+
+```sh
+tar -xzf koeji-0.1.0-beta.2-linux-x86_64.tar.gz
+cd koeji-0.1.0-beta.2-linux-x86_64
+./koeji
+```
+
+Or install the binary onto your `PATH` (for example `install -Dm755 koeji ~/.local/bin/koeji`). For optional manual local model setup from the terminal:
 
 ```sh
 export KOEJI_LOCAL_DIR="$HOME/.local/share/koeji/local"
-python3 /usr/share/doc/koeji/scripts/setup-local.py parakeet rewrite --root "$KOEJI_LOCAL_DIR"
+python3 scripts/setup-local.py parakeet rewrite --root "$KOEJI_LOCAL_DIR"
 koeji --local parakeet --clean
 ```
 

@@ -1,7 +1,7 @@
 # Maintainer: Koeji contributors
 pkgname=koeji
 pkgver=0.1.0
-pkgrel=3
+pkgrel=4
 # GCC LTO objects from bundled SQLite cannot be linked by Rust LLD.
 options=(!lto)
 pkgdesc="Koeji desktop voice dictation with a Tauri dashboard"
