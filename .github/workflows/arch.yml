@@ -27,12 +27,15 @@ jobs:
       - name: Verify installed package in a fresh user session
         run: |
           pacman -S --noconfirm --needed python tk xorg-server-xvfb xorg-xauth openbox xdotool xclip xorg-xprop vulkan-swrast ttf-dejavu
-          pacman -U --noconfirm packaging/arch/*.pkg.tar.zst
+          # The minimal Arch container excludes documentation by default.
+          sed -i '/^[[:space:]]*NoExtract[[:space:]]*=/d' /etc/pacman.conf
+          pacman -U --noconfirm packaging/arch/koeji-[0-9]*.pkg.tar.zst
           pacman -Qkk koeji
           useradd -m tester
           install -Dm644 scripts/x11-smoke.py /home/tester/x11-smoke.py
           su - tester -c 'koeji --help && CI=true KOEJI_BIN_DIR=/usr/bin xvfb-run -a python x11-smoke.py'
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: koeji-arch-x86_64
-          path: packaging/arch/*.pkg.tar.zst
+          path: packaging/arch/koeji-[0-9]*.pkg.tar.zst
