@@ -1,16 +1,14 @@
 # Maintainer: Koeji contributors
 pkgname=koeji
 pkgver=0.1.0
-pkgrel=4
+pkgrel=5
 # GCC LTO objects from bundled SQLite cannot be linked by Rust LLD.
 options=(!lto)
-pkgdesc="Koeji desktop voice dictation with a Tauri dashboard"
+pkgdesc="Koeji desktop voice dictation with a GPUI dashboard"
 arch=('x86_64')
 url="https://github.com/Pranab-kr/koeji"
 license=('MIT')
 depends=(
-    'webkit2gtk-4.1'
-    'libayatana-appindicator'
     'alsa-lib'
     'fontconfig'
     'freetype2'
@@ -23,10 +21,8 @@ depends=(
     'vulkan-icd-loader'
     'wayland'
 )
-makedepends=('cargo' 'pkgconf' 'nodejs' 'npm')
+makedepends=('cargo' 'pkgconf' 'cmake' 'clang')
 optdepends=(
-    'python: optional local model setup'
-    'uv: optional local model setup'
     'wl-clipboard: clipboard support on Wayland (Hyprland)'
     'wtype: Wayland virtual keyboard paste fallback'
     'xdotool: active window detection and paste shortcuts on X11 (KDE Plasma)'
@@ -42,7 +38,6 @@ prepare() {
     local root="${KOEJI_SRC:-$startdir/../..}"
     cd "$root"
     export RUSTUP_TOOLCHAIN=stable
-    npm ci --prefix crates/ui
     cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
 }
 
@@ -65,10 +60,12 @@ check() {
 package() {
     local file
     local root="${KOEJI_SRC:-$startdir/../..}"
-    for file in RELEASE.md docs/LINUX.md docs/TESTING.md docs/rules.example.json scripts/setup-local.py scripts/local-smoke.py; do
+    for file in RELEASE.md docs/LINUX.md docs/TESTING.md docs/rules.example.json docs/NATIVE.md; do
         install -Dm644 "$root/$file" "$pkgdir/usr/share/doc/koeji/$file"
     done
-    install -Dm755 "$srcdir/target/release/koeji" "$pkgdir/usr/bin/koeji"
+    for file in koeji koeji-speech koeji-rewrite; do
+        install -Dm755 "$srcdir/target/release/$file" "$pkgdir/usr/bin/$file"
+    done
     install -Dm644 "$root/packaging/arch/koeji-daemon.service" \
         "$pkgdir/usr/lib/systemd/user/koeji-daemon.service"
     install -Dm644 "$root/packaging/arch/koeji.desktop" \

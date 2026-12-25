@@ -1,13 +1,13 @@
 # Linux desktop preview
 
-Run `koeji` in your graphical session. One executable contains the Tauri dashboard, daemon, CLI and native recording overlay. The tray needs an AppIndicator host. Launch the app again to reopen a hidden dashboard if the desktop lacks one. Use `koeji quit` to stop it. The daemon uses ALSA and a private socket at `$XDG_RUNTIME_DIR/koeji.sock`. The included systemd unit is optional for headless use. Leave it disabled for ordinary desktop use.
+Run `koeji` in your graphical session. Keep both native inference workers next to the main executable. It contains the GPUI dashboard, daemon, CLI and native recording overlay. The tray needs a StatusNotifier host. Launch the app again to reopen a hidden dashboard if the desktop lacks one. Use `koeji quit` to stop it. The daemon uses ALSA and a private socket at `$XDG_RUNTIME_DIR/koeji.sock`. The included systemd unit is optional for headless use. Leave it disabled for ordinary desktop use.
 
 ## Arch Linux (`pacman`)
 
 Install the prebuilt package directly with `pacman`:
 
 ```sh
-sudo pacman -U dist/koeji-0.1.0-4-x86_64.pkg.tar.zst
+sudo pacman -U dist/koeji-0.1.0-5-x86_64.pkg.tar.zst
 ```
 
 Or build natively from source using the included [PKGBUILD](../packaging/arch/PKGBUILD):
@@ -35,9 +35,7 @@ For Niri, add `Ctrl+Alt+K { spawn "koeji" "toggle"; }` inside the `binds` block 
 Use a current stable Rust toolchain, pkg-config, a C compiler, ALSA, Fontconfig, FreeType, XKB Common, X11/XCB and Wayland development packages, and a working Vulkan driver. For Debian or Ubuntu, a starting set is
 
 ```sh
-sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libasound2-dev libfontconfig-dev libfreetype-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libx11-xcb-dev libvulkan-dev
-# Install Node.js 24 and npm, then build the dashboard and app.
-npm ci --prefix crates/ui
+sudo apt install build-essential pkg-config cmake clang libclang-dev libasound2-dev libfontconfig-dev libfreetype-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libx11-xcb-dev libvulkan-dev
 cargo build --locked --workspace
 export PATH="$PWD/target/debug:$PATH"
 koeji --simulate
@@ -45,7 +43,7 @@ koeji --simulate
 
 Run `koeji` from another terminal to view history. In simulator mode use `koeji start`, `koeji stop` and `koeji copy-last`. Use a desktop binding to test Retry with the editor still focused. The simulator never automatically inserts its sample. Run `koeji quit` before switching modes.
 
-For real recordings run `koeji --set-key` and then `koeji` or `koeji --clean`. For local OpenWhispr, open Settings → Rewrite, choose Clean and Local, then click Set up & save. The dashboard prepares the runtime and model automatically. Raw needs no local model when using Groq. Linux uses the kernel keyring, which does not survive reboot. The daemon also accepts an existing `GROQ_API_KEY` environment variable. Audio is sent to the selected transcription provider when recording ends. See [provider settings](../README.md#cloud-providers--rewrite-modes) for additional credentials and rewrite modes. Use `--list-mics` and `--mic "exact device name"` if the default ALSA device is unsuitable.
+For real recordings run `koeji --set-key` and then `koeji` or `koeji --clean`. For local OpenWhispr, open Settings → Rewrite, choose Clean and Local, then click Set up & save. The dashboard downloads and verifies the model automatically. Raw needs no local model when using Groq. Linux uses the kernel keyring, which does not survive reboot. The daemon also accepts an existing `GROQ_API_KEY` environment variable. Audio is sent to the selected transcription provider when recording ends. See [provider settings](../README.md#cloud-providers--rewrite-modes) for additional credentials and rewrite modes. Use `--list-mics` and `--mic "exact device name"` if the default ALSA device is unsuitable.
 
 SQLite history and settings live in `$XDG_DATA_HOME/koeji`, defaulting to `~/.local/share/koeji`. Simulator and live data are separate. History is unencrypted.
 

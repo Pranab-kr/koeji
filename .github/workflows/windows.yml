@@ -7,17 +7,13 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: npm ci --prefix crates/ui
-      - run: npm test --prefix crates/ui
+      - uses: Swatinem/rust-cache@v2
       - run: rustup component add rustfmt clippy
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
       - run: cargo build --locked --workspace --release
-      - run: python scripts/build-windows.py
+      - run: cargo run --locked --release -p xtask -- package windows
       - uses: actions/upload-artifact@v4
         with:
           name: koeji-windows-x86_64

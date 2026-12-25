@@ -1,6 +1,5 @@
 use serde_json::{Value, json};
 
-#[tauri::command]
 pub async fn diagnostics() -> Value {
     #[cfg(target_os = "linux")]
     {
@@ -25,7 +24,6 @@ pub async fn diagnostics() -> Value {
 }
 
 // Only fixed documentation URLs are permitted. No shell or compositor changes.
-#[tauri::command]
 pub fn open_guide(guide: String) -> Result<(), String> {
     let url = match guide.as_str() {
         "Hyprland" | "Hyprland Lua" => "https://wiki.hypr.land/configuring/core/binds/",

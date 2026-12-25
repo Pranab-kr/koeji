@@ -7,20 +7,17 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: npm ci --prefix crates/ui
-      - run: npm test --prefix crates/ui
+      - uses: Swatinem/rust-cache@v2
       - run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libasound2-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libxcb1-dev libx11-xcb-dev libvulkan-dev mesa-vulkan-drivers xvfb xauth openbox xdotool xclip x11-utils python3-tk
+          sudo apt-get install -y cmake clang libclang-dev libasound2-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libxcb1-dev libx11-xcb-dev libvulkan-dev mesa-vulkan-drivers xvfb xauth openbox xdotool xclip x11-utils
       - run: rustup component add clippy
       - run: cargo clippy --workspace --locked --all-targets -- -D warnings
       - run: cargo test --locked --workspace
       - run: cargo build --locked --workspace --release
-      - run: KOEJI_BIN_DIR=target/release xvfb-run -a /usr/bin/python3 scripts/x11-smoke.py
-      - run: python3 scripts/build-linux.py
+      - run: cargo build --locked --release -p koeji --example smoke
+      - run: KOEJI_BIN_DIR=target/release xvfb-run -a target/release/examples/smoke --simulate
+      - run: cargo run --locked --release -p xtask -- package linux
       - uses: actions/upload-artifact@v4
         with:
           name: koeji-linux-x86_64

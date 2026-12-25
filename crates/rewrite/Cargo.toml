@@ -1,0 +1,10 @@
+[package]
+name = "koeji-rewrite"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+llama-cpp-2 = { version="0.1.161", default-features=false }
+serde_json = "1"

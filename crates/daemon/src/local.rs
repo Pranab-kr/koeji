@@ -19,7 +19,7 @@ pub fn root() -> Option<PathBuf> {
     // Keep existing portable installs. New installs also work under /usr/bin
     // and survive replacing the application directory on upgrade.
     let portable = root.join("local");
-    if portable.join("venv").is_dir() {
+    if portable.is_dir() {
         return Some(portable);
     }
     #[cfg(windows)]
@@ -33,12 +33,26 @@ pub fn root() -> Option<PathBuf> {
     Some(data.join("local"))
 }
 
-pub fn interpreter(root: &std::path::Path) -> PathBuf {
-    root.join(if cfg!(windows) {
-        "venv/Scripts/python.exe"
+fn worker(audio: bool) -> Result<PathBuf, State> {
+    let mut path = std::env::current_exe().map_err(|_| State::LocalError)?;
+    path.pop();
+    // Cargo places the daemon test harness in target/{profile}/deps.
+    #[cfg(test)]
+    if path.ends_with("deps") {
+        path.pop();
+    }
+    path.push(if audio {
+        "koeji-speech"
     } else {
-        "venv/bin/python"
-    })
+        "koeji-rewrite"
+    });
+    #[cfg(windows)]
+    path.set_extension("exe");
+    Ok(path)
+}
+
+pub fn worker_available(audio: bool) -> bool {
+    worker(audio).is_ok_and(|p| p.is_file())
 }
 
 pub fn paths(stage: &Stage, audio: bool) -> Result<(PathBuf, PathBuf), State> {
@@ -46,7 +60,7 @@ pub fn paths(stage: &Stage, audio: bool) -> Result<(PathBuf, PathBuf), State> {
         return Err(State::LocalError);
     }
     let root = root().ok_or(State::LocalError)?;
-    let python = interpreter(&root);
+    let executable = worker(audio)?;
     if stage.model == koeji_core::profile::SPEAKOFLOW
         && !root.join("speakoflow-prompt.txt").is_file()
     {
@@ -62,17 +76,16 @@ pub fn paths(stage: &Stage, audio: bool) -> Result<(PathBuf, PathBuf), State> {
     } else {
         root.join(&stage.model)
     };
-    if !root.is_absolute() || !python.is_file() || !model.is_file() {
+    if !root.is_absolute() || !executable.is_file() || !model.is_file() {
         return Err(State::LocalError);
     }
-    Ok((python, model))
+    Ok((executable, model))
 }
 
 pub async fn run(stage: &Stage, audio: bool, data: Vec<u8>) -> Result<String, State> {
-    let (python, model) = paths(stage, audio)?;
-    let mut cmd = Command::new(python);
-    cmd.args(["-I", "-c", include_str!("inference.py")])
-        .arg(model)
+    let (executable, model) = paths(stage, audio)?;
+    let mut cmd = Command::new(executable);
+    cmd.arg(model)
         .kill_on_drop(true)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

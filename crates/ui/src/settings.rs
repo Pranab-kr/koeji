@@ -1,11 +1,13 @@
 use cpal::traits::{DeviceTrait, HostTrait};
 use koeji_core::{
-    history::{History, now, today},
+    history::{Day, Entry, History, now, today},
     profile::{self, Profile, Provider, Stage},
-    rules::{self, Rules},
+    rules::{self, Rule, Rules},
 };
 use koeji_daemon::provider;
-use serde_json::{Value, json};
+use serde_json::Value;
+#[cfg(test)]
+use serde_json::json;
 
 fn err(e: impl ToString) -> String {
     e.to_string()
@@ -18,63 +20,76 @@ pub fn shortcut(db: &History) -> String {
         .unwrap_or_else(|| "Ctrl+Alt+K".into())
 }
 
-#[tauri::command]
-pub fn preview_rules(rules: String, input: String) -> Result<String, String> {
-    Ok(Rules::parse(&rules)?.expand(&input).text)
+#[derive(Clone)]
+pub struct Draft {
+    pub profile: Profile,
+    pub mic: String,
+    pub days: i64,
+}
+impl Default for Draft {
+    fn default() -> Self {
+        Self {
+            profile: Profile::default(),
+            mic: String::new(),
+            days: 30,
+        }
+    }
+}
+#[derive(Default)]
+pub struct Config {
+    pub saved: Draft,
+    pub credentials: Value,
+    pub mics: Vec<String>,
+    pub shortcut: String,
+    pub installed: Vec<String>,
+    pub rules: Vec<Rule>,
+    pub theme: Option<String>,
 }
 
-#[tauri::command]
-pub async fn save_rules(sim: bool, rules: String) -> Result<(), String> {
-    Rules::parse(&rules)?;
+pub fn save_rules(sim: bool, rules: Vec<Rule>) -> Result<Vec<Rule>, String> {
+    let json = serde_json::to_string(&rules).map_err(err)?;
+    Rules::parse(&json)?;
     History::open(sim)
         .map_err(err)?
-        .set(rules::KEY, &rules)
-        .map_err(err)
+        .set(rules::KEY, &json)
+        .map_err(err)?;
+    Ok(rules)
 }
 
-#[tauri::command]
-pub async fn load(sim: bool) -> Result<Value, String> {
+pub fn load(sim: bool) -> Result<Config, String> {
     let db = History::open(sim).map_err(err)?;
-    let mics: Vec<_> = cpal::default_host()
+    let mics = cpal::default_host()
         .input_devices()
-        .map_err(err)
         .into_iter()
         .flatten()
         .filter_map(|d| d.name().ok())
         .collect();
-    let mut defaults = json!({});
-    for p in [
-        Provider::Groq,
-        Provider::OpenAI,
-        Provider::Gemini,
-        Provider::Compatible,
-        Provider::Local,
-    ] {
-        defaults[format!("{p:?}")] = json!([Stage::new(p, true), Stage::new(p, false)]);
-    }
-    Ok(json!({
-        "credentials":provider::credentials(),
-        "profile":Profile::load(&db)?,
-        "defaults":defaults,
-        "shortcut":shortcut(&db),
-        "wayland":wayland(),
-        "mics":mics,
-        "mic":db.get("mic").map_err(err)?.unwrap_or_default(),
-        "days":db.days().map_err(err)?,
-        "rules":db.get(rules::KEY).map_err(err)?.unwrap_or_else(||"[]".into()),
-        "installed":crate::installer::installed(),
-        "local":[["ggml-base.bin",profile::PARAKEET],[profile::OPENWHISPR,profile::SPEAKOFLOW,profile::QWEN]]
-    }))
+    let rules = db
+        .get(rules::KEY)
+        .map_err(err)?
+        .unwrap_or_else(|| "[]".into());
+    Ok(Config {
+        saved: Draft {
+            profile: Profile::load(&db)?,
+            mic: db.get("mic").map_err(err)?.unwrap_or_default(),
+            days: db.days().map_err(err)?,
+        },
+        credentials: provider::credentials(),
+        shortcut: shortcut(&db),
+        mics,
+        installed: crate::installer::installed(),
+        rules: serde_json::from_str(&rules).map_err(err)?,
+        theme: db.get("theme").map_err(err)?,
+    })
 }
 
-#[tauri::command]
 pub async fn save(
     sim: bool,
     mut profile: Profile,
     keys: Vec<String>,
     mic: String,
     days: i64,
-    progress: tauri::ipc::Channel<String>,
+    progress: impl Fn(String),
 ) -> Result<(), String> {
     profile.validate()?;
     if ![7, 30, 90, 365].contains(&days) {
@@ -126,31 +141,21 @@ pub async fn save(
     db.retain(days, now()).map_err(err)
 }
 
-#[tauri::command]
-pub async fn remove_key(name: String) -> Result<Value, String> {
-    provider::remove(&name)?;
-    Ok(provider::credentials())
+#[derive(Default)]
+pub struct Activity {
+    pub rows: Vec<Entry>,
+    pub grid: Vec<Day>,
 }
 
-#[tauri::command]
-pub async fn history(sim: bool, query: String, remove: Option<i64>) -> Result<Value, String> {
+pub fn history(sim: bool, query: String, remove: Option<i64>) -> Result<Activity, String> {
     let db = History::open(sim).map_err(err)?;
     if let Some(id) = remove {
-        if id == 0 { db.clear() } else { db.delete(id) }.map_err(err)?
+        if id == 0 { db.clear() } else { db.delete(id) }.map_err(err)?;
     }
-    let rows: Vec<_> = db
-        .search(&query)
-        .map_err(err)?
-        .into_iter()
-        .map(|e| json!({"id":e.id,"text":e.text,"raw":e.raw,"details":e.details}))
-        .collect();
-    let grid: Vec<_> = db
-        .grid(today())
-        .map_err(err)?
-        .into_iter()
-        .map(|d| json!([d.date.to_string(), d.words]))
-        .collect();
-    Ok(json!({"rows":rows,"grid":grid}))
+    Ok(Activity {
+        rows: db.search(&query).map_err(err)?,
+        grid: db.grid(today()).map_err(err)?,
+    })
 }
 
 fn catalog(stage: &Stage) -> Result<String, String> {
@@ -190,7 +195,6 @@ fn ids(value: &Value, gemini: bool) -> Vec<String> {
         })
         .collect()
 }
-#[tauri::command]
 pub async fn models(
     stage: Stage,
     audio: bool,
@@ -309,8 +313,7 @@ fn compatible_discovery_uses_catalog_and_bearer_key() {
         )
         .unwrap();
     });
-    let result =
-        tauri::async_runtime::block_on(models(stage, false, "sample-key".into(), true)).unwrap();
+    let result = crate::block_on(models(stage, false, "sample-key".into(), true)).unwrap();
     server.join().unwrap();
     assert_eq!(result, ["a", "z"]);
 }

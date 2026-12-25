@@ -2,14 +2,12 @@
 
 Koeji is a lightweight, fast Rust desktop voice dictation app for **Windows** with a **[Linux preview](docs/LINUX.md)** (Hyprland Wayland & KDE X11). Press a global shortcut, speak, and Koeji transcribes, cleans up, formats spoken lists, and pastes into your active app — fully **offline on-device** or with **cloud providers** (Groq, OpenAI, Gemini, or any OpenAI-compatible endpoint).
 
-## Download and get started
+## Get started with the native build
 
-[Download Koeji beta 2 for Windows x64](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0-beta.2/koeji-0.1.0-beta.2-windows-x86_64.zip) ? [Release notes and checksum](https://github.com/Pranab-kr/koeji/releases/tag/v0.1.0-beta.2) ? [Linux build and setup](docs/LINUX.md)
-
-Quit the previous version from the tray and stop any standalone daemon. Extract the ZIP into a new folder and run **koeji.exe**. The unsigned Windows build requires WebView2. The dashboard, background service and CLI now ship in one executable.
+Build the workspace below or extract a native archive into a new directory. Keep `koeji`, `koeji-speech` and `koeji-rewrite` together. On Windows the files end in `.exe`. Quit any existing daemon before launching `koeji`. The published [beta 2](https://github.com/Pranab-kr/koeji/releases/tag/v0.1.0-beta.2) predates this change and has different setup instructions.
 
 1. Open **Settings → Transcription**. Select **Local** and a speech model, or choose a cloud provider and paste a key. Compatible providers need a trusted full endpoint first. Choose a cloud model from the catalog or enter its ID manually.
-2. Choose **Rewrite** if you want edited output. Click **Set up & save** for new local models or **Save changes** for existing ones. The in-app installer is in the current source build. The linked beta 2 release still uses the manual helper below.
+2. Choose **Rewrite** if you want edited output. Click **Set up & save** for new local models or **Save changes** for existing ones.
 3. Focus an editor and press **Ctrl+Alt+K** on Windows or X11 to start and stop. Record your own shortcut in **Settings → Recording**. On Wayland, use the manual shortcut guide under **Settings → Recording** to copy a binding for your compositor. Click × to cancel or ✓ to finish.
 4. Close the dashboard to keep dictating. Reopen it from the tray or launch Koeji again. **Quit Koeji** stops the daemon. The recording overlay runs temporarily from the same executable.
 
@@ -21,7 +19,7 @@ Run `koeji --simulate` with the app closed to try the interface without a microp
 - **Offline CPU inference** — Whisper Base (148 MB) or Parakeet TDT 0.6B v3 (672 MB) for transcription, plus OpenWhispr 0.8B (default), Qwen 3.5 0.8B, or SpeakoFlow Mini 0.8B for rewriting. Models unload immediately after each request.
 - **Smart cleanup & list formatting** — removes fillers (`uh`, `um`), repeats, and false starts; resolves self-corrections; automatically formats spoken enumerations (`first one is ..., second one is ..., third one is ...`, `step one ..., step two ...`) into numbered lists (`1.`, `2.`, `3.`) for both local and cloud providers.
 - **Snippets & dictionary rules** — deterministic phrase replacements with literal multiline snippet protection during AI cleanup.
-- **Compact floating pill & Tauri dashboard** — borderless recording overlay that auto-dismisses ~1.5s after paste, plus searchable local SQLite history with configurable retention and a 52-week activity heatmap.
+- **Compact floating pill & GPUI dashboard** — borderless recording overlay that auto-dismisses ~1.5s after paste, plus searchable local SQLite history with configurable retention and a 52-week activity heatmap.
 - **Speech detection** ? the meter follows detected speech. Recordings with no detected speech stop before transcription and paste.
 - **Linux setup** ? copy a Wayland binding from Settings, install missing clipboard or input tools with your package manager and click **Refresh**. Koeji leaves compositor configuration untouched.
 - **Safe delivery & recovery** — audio stays in memory only (never written to disk). If focus changed before paste, use **Copy**, **Retry**, or **Copy last** from the tray/CLI without re-recording.
@@ -32,18 +30,18 @@ Run `koeji --simulate` with the app closed to try the interface without a microp
 
 On Windows x64 and Linux x86_64, choose **Local** in **Settings → Transcription** or **Settings → Rewrite**. Raw skips rewriting. Choose Clean for OpenWhispr or SpeakoFlow, or use Qwen for editable prompts. For fully offline dictation, use local transcription with Raw or a local rewrite model.
 
-The first save downloads the required Python runtime, inference packages and selected weights. Setup needs internet access to PyPI, GitHub, Hugging Face and, for rewriting, the llama-cpp-python CPU wheel index. Progress appears in Settings. If installation fails, the previous profile stays active. Resolve the displayed issue and click **Retry**. Existing verified files are reused. Save again to check or repair an installation.
+The first save downloads the selected files from Hugging Face. Progress appears in Settings. If installation fails, the previous profile stays active. Resolve the displayed issue and click **Retry**. Existing verified files are reused. Save again to check or repair an installation.
 
-New models and the virtual environment live under `%LOCALAPPDATA%\Koeji\local` on Windows or `$XDG_DATA_HOME/koeji/local` (usually `~/.local/share/koeji/local`) on Linux. An absolute `KOEJI_LOCAL_DIR` overrides this. Existing portable `local/venv` folders are detected automatically.
+New models live under `%LOCALAPPDATA%\Koeji\local` on Windows or `$XDG_DATA_HOME/koeji/local` (usually `~/.local/share/koeji/local`) on Linux. An absolute `KOEJI_LOCAL_DIR` overrides this. Existing portable `local/` folders are detected automatically.
 
-For optional manual setup or beta 2, install Python 3 and [uv](https://docs.astral.sh/uv/) and run one of these commands (use `python3` on Linux).
+You can also install one or more models from a terminal.
 
-- `py scripts/setup-local.py whisper` — Whisper Base (148 MB, multilingual speech)
-- `py scripts/setup-local.py parakeet` — Parakeet TDT 0.6B v3 INT8 (672 MB, fast speech)
-- `py scripts/setup-local.py rewrite` — OpenWhispr Text Edit 0.8B (529 MB, default Clean rewriter)
-- `py scripts/setup-local.py parakeet rewrite` — install both Parakeet and OpenWhispr in one step
-- `py scripts/setup-local.py qwen` — Qwen 3.5 0.8B (533 MB, supports editable Clean, Structured, and Custom prompts)
-- `py scripts/setup-local.py speakoflow` — SpeakoFlow Mini 0.8B (542 MB, alternative Clean rewriter)
+- `koeji --setup whisper` — Whisper Base (148 MB, multilingual speech)
+- `koeji --setup parakeet` — Parakeet TDT 0.6B v3 INT8 (672 MB, fast speech)
+- `koeji --setup openwhispr` — OpenWhispr Text Edit 0.8B (529 MB, default Clean rewriter)
+- `koeji --setup parakeet openwhispr` — install both Parakeet and OpenWhispr in one step
+- `koeji --setup qwen` — Qwen 3.5 0.8B (533 MB, supports editable Clean, Structured, and Custom prompts)
+- `koeji --setup speakoflow` — SpeakoFlow Mini 0.8B (542 MB, alternative Clean rewriter)
 
 | Local model | Role | Size | Notes |
 | --- | --- | ---: | --- |
@@ -53,7 +51,7 @@ For optional manual setup or beta 2, install Python 3 and [uv](https://docs.astr
 | [Qwen 3.5 0.8B](https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF) | Rewrite | 533 MB | Clean, Structured, and Custom with editable prompts |
 | [SpeakoFlow Mini 0.8B](https://huggingface.co/SpeakoFlow/speakoflow-mini) | Rewrite | 542 MB | Alternative English Clean rewriter |
 
-The manual helper defaults to `local/` or accepts `--root <DIR>` with `KOEJI_LOCAL_DIR=<DIR>`. Both setup paths verify model SHA-256 checksums. Local stages never require an API key and never fall back to cloud.
+The CLI uses the same folder as Settings. Both setup paths verify model SHA-256 checksums. Local stages never require an API key and never fall back to cloud.
 
 ### Run local dictation
 
@@ -74,7 +72,7 @@ The manual helper defaults to `local/` or accepts `--root <DIR>` with `KOEJI_LOC
 To run the automated Windows microphone-to-editor smoke test (close any running daemon first):
 
 ```powershell
-py scripts/local-smoke.py --speak
+cargo run --locked -p koeji --example smoke -- --live parakeet openwhispr
 ```
 
 ---
@@ -101,11 +99,9 @@ Compatible endpoints accept a full URL per stage (HTTPS, or `http://` on loopbac
 
 ## Build from Source
 
-Requires stable Rust (edition 2024), Node.js 24 and npm. Cargo builds the React frontend with esbuild and Tauri embeds it into the executable. On Windows, install Visual Studio C++ Build Tools and the Windows SDK. Build and test the workspace:
+Install current stable Rust, CMake, Clang and libclang. Windows also needs Visual Studio C++ Build Tools and the Windows SDK. See [Linux dependencies](docs/LINUX.md). Rust bindings link native C/C++ libraries. Building sherpa-onnx downloads native libraries from its upstream GitHub release. See [migration checks](docs/NATIVE.md).
 
-```powershell
-npm ci --prefix crates/ui
-npm test --prefix crates/ui
+```sh
 cargo build --locked --workspace
 cargo test --locked --workspace
 ```
@@ -114,7 +110,7 @@ For release binaries and packaging:
 
 ```powershell
 cargo build --release --locked --workspace
-py scripts/build-windows.py
+cargo run --locked --release -p xtask -- package windows
 ```
 
 ---
