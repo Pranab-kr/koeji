@@ -20,8 +20,8 @@ Run `koeji --simulate` with the app closed to try the interface without a microp
 - **Smart cleanup & list formatting** — removes fillers (`uh`, `um`), repeats, and false starts; resolves self-corrections; automatically formats spoken enumerations (`first one is ..., second one is ..., third one is ...`, `step one ..., step two ...`) into numbered lists (`1.`, `2.`, `3.`) for both local and cloud providers.
 - **Snippets & dictionary rules** — deterministic phrase replacements with literal multiline snippet protection during AI cleanup.
 - **Compact floating pill & GPUI dashboard** — borderless recording overlay that auto-dismisses ~1.5s after paste, plus searchable local SQLite history with configurable retention and a 52-week activity heatmap.
-- **Speech detection** ? the meter follows detected speech. Recordings with no detected speech stop before transcription and paste.
-- **Linux setup** ? copy a Wayland binding from Settings, install missing clipboard or input tools with your package manager and click **Refresh**. Koeji leaves compositor configuration untouched.
+- **Speech detection** — the meter follows detected speech. Recordings with no detected speech stop before transcription and paste.
+- **Linux setup** — copy a Wayland binding from Settings, install missing clipboard or input tools with your package manager and click **Refresh**. Koeji leaves compositor configuration untouched.
 - **Safe delivery & recovery** — audio stays in memory only (never written to disk). If focus changed before paste, use **Copy**, **Retry**, or **Copy last** from the tray/CLI without re-recording.
 
 ---

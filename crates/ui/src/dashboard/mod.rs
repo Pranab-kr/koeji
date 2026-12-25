@@ -33,7 +33,7 @@ const PAGES: [(&str, &str); 5] = [
     ("Settings", "settings-2"),
 ];
 const TABS: [&str; 4] = ["Recording", "Transcription", "Rewrite", "History"];
-type Cx = Context<Dashboard>;
+type Cx<'a> = Context<'a, Dashboard>;
 
 #[derive(Clone)]
 enum Modal {
@@ -156,8 +156,10 @@ impl Dashboard {
             }
         })
         .detach();
+        let updates = this.session.updates.clone();
         cx.spawn_in(w, async move |view, cx| {
             let mut first = true;
+            let mut requested = false;
             loop {
                 let visible = cx.update(|w, _| w.is_visible()).unwrap_or(false);
                 let mut delay = 850;
@@ -195,7 +197,7 @@ impl Dashboard {
                                     }
                                 }
                             }
-                            if first || old != this.status || this.status.is_none() {
+                            if first || requested || old != this.status || this.status.is_none() {
                                 cx.notify();
                             }
                             first = false;
@@ -207,9 +209,16 @@ impl Dashboard {
                 } else if view.upgrade().is_none() {
                     break;
                 }
-                cx.background_executor()
-                    .timer(Duration::from_millis(delay))
-                    .await;
+                // Refresh immediately after a command, even for tray and hotkey actions.
+                let timer = cx.background_executor().timer(Duration::from_millis(delay));
+                requested = futures_lite::future::or(
+                    async {
+                        timer.await;
+                        false
+                    },
+                    async { updates.recv().await.is_ok() },
+                )
+                .await;
             }
         })
         .detach();

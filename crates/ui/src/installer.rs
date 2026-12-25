@@ -127,7 +127,7 @@ fn verified(path: &Path, expected: &str) -> bool {
     let mut buf = vec![0; 1024 * 1024];
     loop {
         match file.read(&mut buf) {
-            Ok(0) => return format!("{:x}", hash.finalize()) == expected,
+            Ok(0) => return hex::encode(hash.finalize()) == expected,
             Ok(n) => hash.update(&buf[..n]),
             Err(_) => return false,
         }
@@ -279,7 +279,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let target = dir.path().join("model");
         fs::write(&target, b"previous").unwrap();
-        let hash = format!("{:x}", Sha256::digest(b"complete"));
+        let hash = hex::encode(Sha256::digest(b"complete"));
         for bytes in [b"interrupted".as_slice(), b"complete"] {
             let mut file = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
             file.write_all(bytes).unwrap();

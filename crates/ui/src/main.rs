@@ -29,6 +29,8 @@ enum Event {
 #[derive(Clone)]
 struct Session {
     tx: Sender,
+    wake: async_channel::Sender<()>,
+    updates: async_channel::Receiver<()>,
     binding: Rc<RefCell<shortcuts::Binding>>,
     capturing: Arc<AtomicBool>,
     notice: Rc<RefCell<String>>,
@@ -83,14 +85,18 @@ fn open(session: Session, cx: &mut App) {
         icon: Some(Arc::new(tray::icon())),
         ..Default::default()
     };
-    if let Err(e) = cx.open_window(options, move |window, cx| {
+    let opening = cx.open_window(options, move |window, cx| {
         window.set_window_title("Koeji");
         let view = cx.new(|cx| dashboard::Dashboard::new(session, window, cx));
         cx.new(|cx| gpui_component::Root::new(view, window, cx))
-    }) {
-        eprintln!("Cannot open dashboard: {e}");
-        cx.quit();
-    }
+    });
+    cx.spawn(async move |cx| {
+        if let Err(e) = opening.await {
+            eprintln!("Cannot open dashboard: {e}");
+            cx.update(|cx| cx.quit());
+        }
+    })
+    .detach();
 }
 
 fn launch(args: Vec<String>) -> std::io::Result<()> {
@@ -103,7 +109,10 @@ fn launch(args: Vec<String>) -> std::io::Result<()> {
         .with_assets(gpui_kit_assets::AllAssets)
         .run(move |cx| {
             gpui_component::init(cx);
+            let (wake, updates) = async_channel::bounded(1);
             let session = Session {
+                wake,
+                updates,
                 tx: tx.clone(),
                 binding: Rc::new(RefCell::new(shortcuts::Binding::new(&args))),
                 capturing: Arc::default(),
@@ -156,6 +165,7 @@ fn launch(args: Vec<String>) -> std::io::Result<()> {
                             if let Err(e) = result {
                                 *session.notice.borrow_mut() = e.to_string();
                             }
+                            let _ = session.wake.try_send(());
                         }
                     }
                 }

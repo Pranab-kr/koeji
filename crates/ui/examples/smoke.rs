@@ -220,6 +220,8 @@ fn main() -> ExitCode {
         }
         #[cfg(target_os = "linux")]
         let _wm = simulated.then(|| {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(tmp.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
             cmd.env("XDG_RUNTIME_DIR", tmp.path())
                 .env_remove("WAYLAND_DISPLAY");
             Process(Command::new("openbox").spawn().unwrap())
@@ -246,7 +248,7 @@ fn main() -> ExitCode {
             gpui_component::init(cx);
             let state = Arc::new(Mutex::new((false, String::new())));
             let shared = state.clone();
-            cx.open_window(WindowOptions::default(), move |w, cx| {
+            let opening = cx.open_window(WindowOptions::default(), move |w, cx| {
                 w.set_window_title("Koeji smoke editor");
                 let input = cx.new(|cx| TextareaState::new(w, cx));
                 input.update(cx, |field, cx| field.focus(w, cx));
@@ -255,14 +257,14 @@ fn main() -> ExitCode {
                     state: shared,
                 });
                 cx.new(|cx| Root::new(view, w, cx))
-            })
-            .expect("editor");
+            });
             let (tx, rx) = async_channel::bounded(1);
             std::thread::spawn(move || {
                 let ok = std::panic::catch_unwind(|| test_editor(state, models)).is_ok();
                 let _ = tx.send_blocking(ok);
             });
             cx.spawn(async move |cx| {
+                opening.await.expect("editor");
                 passed.store(rx.recv().await.unwrap_or(false), Ordering::Release);
                 cx.update(|cx| cx.quit());
             })

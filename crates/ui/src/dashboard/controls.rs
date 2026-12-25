@@ -39,10 +39,21 @@ pub(super) fn title(text: impl Into<SharedString>, size: f32) -> Div {
         .child(text.into())
 }
 pub(super) fn icon(name: &str, size: f32) -> Svg {
-    svg()
-        .path(format!("icons/{name}.svg"))
-        .size(px(size))
-        .flex_none()
+    let shape = match name {
+        "groq" => "M20 12a8 8 0 1 0-8 8h5v-8h-5",
+        "openai" => "M12 2 21 7v10l-9 5-9-5V7zM7 9l5-3 5 3v6l-5 3-5-3z",
+        "gemini" => "M12 2Q13 11 22 12Q13 13 12 22Q11 13 2 12Q11 11 12 2Z",
+        _ => {
+            return svg()
+                .path(format!("icons/{name}.svg"))
+                .size(px(size))
+                .flex_none();
+        }
+    };
+    let source = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{shape}"/></svg>"#
+    );
+    svg().data(source.as_bytes()).size(px(size)).flex_none()
 }
 pub(super) fn caps(label: &str) -> Div {
     row().gap(px(3.)).children(label.split('+').map(|key| {

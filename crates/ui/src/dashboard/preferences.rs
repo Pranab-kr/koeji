@@ -28,9 +28,9 @@ const GUIDES: [(&str, &str, &str); 5] = [
     ),
 ];
 const PROVIDERS: [(Provider, &str, &str); 5] = [
-    (Provider::Groq, "Groq", "circle-gauge"),
-    (Provider::OpenAI, "OpenAI", "hexagon"),
-    (Provider::Gemini, "Gemini", "sparkle"),
+    (Provider::Groq, "Groq", "groq"),
+    (Provider::OpenAI, "OpenAI", "openai"),
+    (Provider::Gemini, "Gemini", "gemini"),
     (Provider::Compatible, "OpenAI compatible", "code-xml"),
     (Provider::Local, "Local", "monitor"),
 ];
@@ -284,25 +284,61 @@ impl Dashboard {
             },
             17.,
         ));
-        card=match self.tab{
-            0=>card.child(self.recording(w,cx)),
-            1=>card.child(self.provider_fields(w,cx)),
-            2=>{
-                let profile=self.draft.profile.clone();
-                let choices=MODES.iter().map(|m|Choice::new(format!("{m:?}"),format!("{m:?}"),"pencil")).collect();
-                card=card.child(self.picker("Rewrite style",format!("{:?}",profile.mode),choices,w,cx));
-                if profile.mode==Mode::Raw {
-                    card.child(p.small("Keep the original transcription and vocabulary replacements. No rewrite model is used."))
-                }else{
-                    card=card.child(self.provider_fields(w,cx));
-                    if !profile.rewrite.specialist(){
-                        card=card.child(column().gap(px(7.)).child(title("Instructions",14.)).child(self.area("Instructions",profile.prompt().unwrap_or_default().into(),w,cx)));
+        card = match self.tab {
+            0 => card.child(self.recording(w, cx)),
+            1 => card.child(self.provider_fields(w, cx)),
+            2 => {
+                let profile = self.draft.profile.clone();
+                let choices = MODES
+                    .iter()
+                    .map(|mode| {
+                        let name = format!("{mode:?}");
+                        Choice::new(name.clone(), name, "pencil")
+                    })
+                    .collect();
+                let style = self.picker(
+                    "Rewrite style",
+                    format!("{:?}", profile.mode),
+                    choices,
+                    w,
+                    cx,
+                );
+                card = card.child(style);
+                if profile.mode == Mode::Raw {
+                    card.child(p.small(
+                        "Keep the original transcription and vocabulary replacements. No rewrite model is used.",
+                    ))
+                } else {
+                    card = card.child(self.provider_fields(w, cx));
+                    if !profile.rewrite.specialist() {
+                        let prompt = profile.prompt().unwrap_or_default().into();
+                        let input = self.area("Instructions", prompt, w, cx);
+                        card = card.child(
+                            column()
+                                .gap(px(7.))
+                                .child(title("Instructions", 14.))
+                                .child(input),
+                        );
                     }
                     card
                 }
             }
-            _=>card.child(self.picker("Keep transcripts for",self.draft.days.to_string(),[7,30,90,365].into_iter().map(|n|Choice::new(n.to_string(),format!("{n} days"),"clock")).collect(),w,cx))
-                .child(p.small("Older transcripts are removed automatically. History is stored unencrypted on this device."))
+            _ => {
+                let days = [7, 30, 90, 365]
+                    .into_iter()
+                    .map(|n| Choice::new(n.to_string(), format!("{n} days"), "clock"))
+                    .collect();
+                let keep = self.picker(
+                    "Keep transcripts for",
+                    self.draft.days.to_string(),
+                    days,
+                    w,
+                    cx,
+                );
+                card.child(keep).child(p.small(
+                    "Older transcripts are removed automatically. History is stored unencrypted on this device.",
+                ))
+            }
         };
         column().child(tabs).child(card)
     }
@@ -332,14 +368,29 @@ impl Dashboard {
                 .iter()
                 .map(|g| Choice::new(g.0, g.0, "keyboard"))
                 .collect();
-            fields=fields.child(self.picker("Wayland shortcut guide",guide.into(),choices,w,cx))
-                .child(column().gap(px(10.)).child(format!("{step} Add this binding or choose your own keys."))
-                    .child(div().rounded(px(11.)).bg(rgb(p.soft)).p(px(16.)).child(example))
-                    .child(p.small("Save and reload your configuration. Keep Koeji running and make sure koeji is on your PATH.")))
-                .child(row().flex_wrap()
-                    .child(p.button("Copy binding","",cx,move|s,_,cx|s.copy(example.into(),cx)))
-                    .when(self.guide!=4,|d|d.child(p.button("Copy toggle command","",cx,|s,_,cx|s.copy("koeji toggle".into(),cx))))
-                    .child(p.button("Open documentation ↗","",cx,move|s,_,cx|if let Err(e)=system::open_guide(guide.into()){s.message(e,cx);})));
+            let selector = self.picker("Wayland shortcut guide", guide.into(), choices, w, cx);
+            let instructions = column().gap(px(10.))
+                .child(format!("{step} Add this binding or choose your own keys."))
+                .child(div().rounded(px(11.)).bg(rgb(p.soft)).p(px(16.)).child(example))
+                .child(p.small(
+                    "Save and reload your configuration. Keep Koeji running and make sure koeji is on your PATH.",
+                ));
+            let actions = row()
+                .flex_wrap()
+                .child(p.button("Copy binding", "", cx, move |s, _, cx| {
+                    s.copy(example.into(), cx)
+                }))
+                .when(self.guide != 4, |d| {
+                    d.child(p.button("Copy toggle command", "", cx, |s, _, cx| {
+                        s.copy("koeji toggle".into(), cx)
+                    }))
+                })
+                .child(p.button("Open documentation ↗", "", cx, move |s, _, cx| {
+                    if let Err(e) = system::open_guide(guide.into()) {
+                        s.message(e, cx);
+                    }
+                }));
+            fields = fields.child(selector).child(instructions).child(actions);
         } else {
             fields = fields.child(
                 column()
