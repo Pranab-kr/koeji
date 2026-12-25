@@ -160,7 +160,15 @@ async fn install(root: &Path, names: &[&str], report: impl Fn(String)) -> Result
             return Err(format!("Unknown model {name}"));
         }
     }
-    let client = reqwest::Client::builder()
+    let mut builder = reqwest::Client::builder();
+    // Accept managed HTTPS roots on systems that supply a PEM bundle.
+    if let Some(path) = std::env::var_os("SSL_CERT_FILE").filter(|path| !path.is_empty()) {
+        let bundle = fs::read(path).map_err(|e| format!("Cannot read SSL_CERT_FILE: {e}"))?;
+        for cert in reqwest::Certificate::from_pem_bundle(&bundle).map_err(|e| e.to_string())? {
+            builder = builder.add_root_certificate(cert);
+        }
+    }
+    let client = builder
         .timeout(Duration::from_secs(900))
         .build()
         .map_err(|e| e.to_string())?;
@@ -180,10 +188,11 @@ async fn install(root: &Path, names: &[&str], report: impl Fn(String)) -> Result
             .send()
             .await
             .and_then(|r| r.error_for_status())
-            .map_err(|_| {
+            .map_err(|e| {
                 format!(
-                    "Could not download {}. Check access to Hugging Face and retry.",
-                    asset.name
+                    "Could not download {}. Check access to Hugging Face and retry. {}",
+                    asset.name,
+                    e.without_url()
                 )
             })?;
         let mut temp = tempfile::NamedTempFile::new_in(root).map_err(|e| e.to_string())?;

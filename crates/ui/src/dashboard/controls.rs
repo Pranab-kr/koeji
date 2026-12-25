@@ -35,11 +35,25 @@ pub(super) fn row() -> Div {
 pub(super) fn title(text: impl Into<SharedString>, size: f32) -> Div {
     div()
         .text_size(px(size))
-        .font_weight(FontWeight::SEMIBOLD)
+        .font_weight(FontWeight::BOLD)
         .child(text.into())
 }
-pub(super) fn icon(name: &str, size: f32) -> Svg {
+#[derive(IntoElement)]
+struct Glyph(Svg);
+impl RenderOnce for Glyph {
+    fn render(self, w: &mut Window, _: &mut App) -> impl IntoElement {
+        self.0.text_color(w.text_style().color)
+    }
+}
+
+pub(super) fn icon(name: &str, size: f32) -> impl IntoElement + use<> {
+    Glyph(symbol(name, size))
+}
+
+fn symbol(name: &str, size: f32) -> Svg {
     let shape = match name {
+        "history" => "M3 3v6h6 M3.5 9A9 9 0 1 1 3.8 16 M12 7v5l3 2",
+        "trash-2" => "M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7",
         "groq" => "M20 12a8 8 0 1 0-8 8h5v-8h-5",
         "openai" => "M12 2 21 7v10l-9 5-9-5V7zM7 9l5-3 5 3v6l-5 3-5-3z",
         "gemini" => "M12 2Q13 11 22 12Q13 13 12 22Q11 13 2 12Q11 11 12 2Z",
@@ -173,7 +187,7 @@ impl Palette {
             .bg(rgb(self.card))
             .py(px(9.))
             .px(px(13.))
-            .font_weight(FontWeight::MEDIUM)
+            .font_weight(FontWeight::BOLD)
             .whitespace_nowrap()
             .active(|d| d.opacity(0.78))
             .tab_index(0)

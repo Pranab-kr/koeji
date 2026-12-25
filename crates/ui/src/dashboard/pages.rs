@@ -33,11 +33,11 @@ impl Dashboard {
             .pt(px(28.))
             .pb(px(20.))
             .px(px(if compact { 10. } else { 15. }))
-            .gap(px(5.))
+            .gap(px(6.))
             .child(
                 row()
                     .ml(px(12.))
-                    .mb(px(25.))
+                    .mb(px(24.))
                     .gap(px(11.))
                     .child(
                         div()

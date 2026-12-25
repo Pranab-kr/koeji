@@ -38,7 +38,7 @@ fn denoise(x: &[f32]) -> Vec<f32> {
         .collect()
 }
 
-fn acoustic(x: &[f32]) -> Result<Vec<f32>> {
+fn acoustic(x: Vec<f32>) -> Result<Vec<f32>> {
     use cpal::traits::*;
     use std::sync::{
         Arc, Mutex,
@@ -62,7 +62,8 @@ fn acoustic(x: &[f32]) -> Result<Vec<f32>> {
         move |_| signal.store(true, Ordering::Release),
         None,
     )?;
-    let mut samples = x.to_owned().into_iter();
+    let duration = Duration::from_secs_f64(x.len() as f64 / RATE as f64 + 0.5);
+    let mut samples = x.into_iter();
     let signal = failed.clone();
     let speaker = output.build_output_stream(
         &cpal::StreamConfig {
@@ -81,7 +82,7 @@ fn acoustic(x: &[f32]) -> Result<Vec<f32>> {
     capture.play()?;
     std::thread::sleep(Duration::from_millis(250));
     speaker.play()?;
-    std::thread::sleep(Duration::from_secs_f64(x.len() as f64 / RATE as f64 + 0.5));
+    std::thread::sleep(duration);
     drop(speaker);
     drop(capture);
     let result = std::mem::take(&mut *recorded.lock().unwrap());
@@ -161,7 +162,8 @@ fn main() -> Result<()> {
         }
     }
     let quiet = base.iter().map(|v| v * 0.04).collect();
-    let filters: [fn(&[f32]) -> Vec<f32>; 3] = [<[f32]>::to_vec, trim, denoise];
+    type Filter = fn(&[f32]) -> Vec<f32>;
+    let filters: [Filter; 3] = [<[f32]>::to_vec, trim, denoise];
     for (case, samples) in [
         ("baseline", base),
         ("fan", fan),
@@ -170,7 +172,7 @@ fn main() -> Result<()> {
         ("tight", x[first..=last].to_vec()),
     ] {
         let samples = if args.len() == 3 {
-            acoustic(&samples)?
+            acoustic(samples)?
         } else {
             samples
         };

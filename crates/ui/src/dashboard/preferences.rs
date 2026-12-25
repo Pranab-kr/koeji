@@ -261,6 +261,7 @@ impl Dashboard {
                     .flex_1()
                     .min_w_0()
                     .p(px(8.))
+                    .h(px(40.))
                     .border_0()
                     .bg(transparent_black())
                     .text_color(rgb(p.muted))
@@ -276,7 +277,7 @@ impl Dashboard {
                     }),
             );
         }
-        let mut card = p.card().gap(px(19.)).text_size(px(14.)).child(title(
+        let mut card = p.card().gap(px(23.)).text_size(px(14.)).child(title(
             if self.tab == 3 {
                 "Local history"
             } else {
@@ -608,7 +609,8 @@ impl Dashboard {
         let mut bar = column()
             .w_full()
             .max_w(px(990.))
-            .px(px(pad))
+            .border_t_1()
+            .border_color(rgb(p.line))
             .py(px(16.))
             .gap(px(8.));
         if !self.error.is_empty() {
@@ -646,8 +648,7 @@ impl Dashboard {
         };
         column()
             .items_center()
-            .border_t_1()
-            .border_color(rgb(p.line))
+            .px(px(pad))
             .child(bar.child(content))
     }
 

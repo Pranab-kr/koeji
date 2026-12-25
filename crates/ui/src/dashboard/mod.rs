@@ -450,7 +450,8 @@ impl Render for Dashboard {
                 _ => self.preferences(w, cx),
             });
         }
-        let mut main = column().flex_1().min_w_0().h_full();
+        // Reserve the same gutter on each page even when no scrolling is needed.
+        let mut main = column().flex_1().min_w_0().h_full().pr(px(15.));
         main = main.child(
             div()
                 .id("main")
@@ -479,7 +480,7 @@ impl Render for Dashboard {
             .font_family(if cfg!(windows) {
                 "Segoe UI"
             } else {
-                "sans-serif"
+                "Noto Sans"
             })
             .text_size(px(15.))
             .line_height(relative(1.5))
