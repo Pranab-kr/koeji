@@ -1,53 +1,69 @@
 name: Arch Linux Package
 on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/arch.yml
+      - packaging/arch/**
   workflow_dispatch:
     inputs:
       source_tag:
         description: Optional release tag to rebuild with this workflow
         type: string
         required: false
-  push:
-    tags:
-      - 'v*'
+  workflow_call:
+    inputs:
+      prebuilt:
+        description: Package the Linux artifact from this run as koeji-bin
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   build-arch-pkg:
+    name: ${{ inputs.prebuilt && 'koeji-bin' || 'koeji (native)' }}
     runs-on: ubuntu-24.04
-    container:
-      image: archlinux:latest
+    env:
+      PACKAGE: ${{ inputs.prebuilt && 'koeji-bin' || 'koeji' }}
     steps:
-      - name: Install build dependencies
-        run: |
-          pacman -Syu --noconfirm --needed base-devel git rustup pkgconf cmake clang \
-            alsa-lib fontconfig freetype2 libxkbcommon libxkbcommon-x11 \
-            libxcb libx11 wayland vulkan-icd-loader
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.source_tag && format('refs/tags/{0}', inputs.source_tag) || github.sha }}
-      - name: Build Arch package with makepkg
-        run: |
-          useradd -m builder
-          su - builder -c 'rustup default stable'
-          chown -R builder:builder "$PWD"
-          su - builder -c "cd '$PWD/packaging/arch' && KOEJI_SRC='$PWD' makepkg -f --noconfirm"
-      - name: Verify installed package in a fresh user session
-        run: |
-          pacman -S --noconfirm --needed xorg-server-xvfb xorg-xauth openbox xdotool xclip xorg-xprop vulkan-swrast ttf-dejavu
-          # The minimal Arch container excludes documentation by default.
-          sed -i '/^[[:space:]]*NoExtract[[:space:]]*=/d' /etc/pacman.conf
-          pacman -U --noconfirm packaging/arch/koeji-[0-9]*.pkg.tar.zst
-          pacman -Qkk koeji
-          useradd -m tester
-          # makepkg's check() runs cargo test --workspace --release, including examples.
-          # Older tags or builds with checks disabled may need the standalone build.
-          if [ ! -x packaging/arch/src/target/release/examples/smoke ]; then
-            su - builder -c "cd '$PWD' && CARGO_TARGET_DIR='$PWD/packaging/arch/src/target' cargo build --locked --release -p koeji --example smoke"
-          fi
-          install -Dm755 packaging/arch/src/target/release/examples/smoke /home/tester/smoke
-          su - tester -c 'koeji --help && CI=true KOEJI_BIN_DIR=/usr/bin xvfb-run -a ./smoke --simulate'
-      - uses: actions/upload-artifact@v4
-        if: always()
+          persist-credentials: false
+      # Keep the current verification scripts when rebuilding older tags.
+      - uses: actions/checkout@v4
+        if: inputs.source_tag
         with:
-          name: koeji-arch-x86_64
-          path: packaging/arch/koeji-[0-9]*.pkg.tar.zst
+          ref: refs/tags/${{ inputs.source_tag }}
+          path: source-tag
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: inputs.prebuilt
+        with:
+          name: koeji-linux-x86_64
+          path: ${{ runner.temp }}/arch/portable
+      - uses: actions/download-artifact@v4
+        if: inputs.prebuilt
+        with:
+          name: koeji-linux-smoke
+          path: ${{ runner.temp }}/arch
+      - name: Build Arch package with makepkg
+        env:
+          SOURCE: ${{ inputs.source_tag && 'source-tag' || '.' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/arch"
+          docker run --rm -e PACKAGE \
+            -v "$GITHUB_WORKSPACE/$SOURCE:/src" -w /src \
+            -v "$RUNNER_TEMP/arch:/artifacts" \
+            -v "$GITHUB_WORKSPACE/packaging/arch/build-ci.sh:/build.sh:ro" \
+            archlinux:latest bash /build.sh
+      - name: Verify installed package in a clean Arch container
+        run: |
+          docker run --rm -e PACKAGE -v "$RUNNER_TEMP/arch:/artifacts:ro" \
+            -v "$GITHUB_WORKSPACE/packaging/arch/verify-ci.sh:/verify.sh:ro" \
+            archlinux:latest bash /verify.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PACKAGE }}-arch-x86_64
+          path: ${{ runner.temp }}/arch/${{ env.PACKAGE }}-[0-9]*.pkg.tar.zst
+          if-no-files-found: error

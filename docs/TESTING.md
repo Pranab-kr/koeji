@@ -15,13 +15,21 @@ CI=true xvfb-run -a target/debug/examples/smoke --simulate
 
 On Linux install Openbox, Xvfb, xauth, xdotool and xclip. Windows uses `target\debug\examples\smoke.exe --simulate` in a disposable interactive session. Close other instances first. Set `KOEJI_BIN_DIR` to test a packaged application. The test launches a temporary daemon and GPUI editor, cancels one recording and verifies delivery twice. Windows checks the pill’s mouse activation response. Linux checks clipboard restoration and newer clipboard preservation.
 
+Windows and Linux CI run automatically on pull requests, pushes to `main` and tags. For a branch without a PR, select the platform in GitHub Actions, choose **Run workflow** and select the branch.
+
+## Arch packages
+
+Version tags (`v*`) run two independent builds. **Arch Linux Package** builds the native `koeji` package from source and runs the workspace tests. **Linux** also packages the Ubuntu-built executables as `koeji-bin` once Linux verification passes. The two packages conflict because they install the same files. Use the native package for releases.
+
+Changes to the Arch packaging files or workflow trigger a native build on PRs. To repeat it manually, run **Arch Linux Package** and optionally select a source tag. To test the binary package, include `[test-arch]` in the latest same-repository PR commit or enable **Package and verify the Linux binaries on Arch** on a manual Linux run.
+
+Each package installs in a fresh Arch container. Before installing X11 test tools, CI checks dynamic linking and starts both workers without model arguments. It then runs the installed app under Xvfb. Only verified packages are uploaded as `koeji-arch-x86_64` or `koeji-bin-arch-x86_64`.
+
 ## Local models
 
 Run `koeji --setup whisper parakeet openwhispr` using an absolute temporary `KOEJI_LOCAL_DIR`. For the first-install test, run `cargo test --locked -p koeji clean_install_and_offline_recheck -- --ignored --nocapture`. It downloads Whisper Base into a temporary directory and asserts the second pass only checks cached files.
 
 Set `KOEJI_TEST_WAV` to a mono PCM16 WAV saying “Please schedule a meeting for Wednesday at ten in the morning.” Use `cargo test --locked -p koeji-daemon local_round_trip -- --ignored --nocapture`. Repeat with `KOEJI_TEST_PARAKEET=1`. Set `KOEJI_TEST_REWRITER` to `qwen` or `speakoflow` after installing those models. Run disconnected to verify offline use.
-
-Windows and Linux CI run automatically on pull requests, pushes to `main` and tags. For a branch without a PR, select the platform in GitHub Actions, choose **Run workflow** and select the branch.
 
 For a full Linux package check, enable **Test all six offline model combinations** on a manual run, or include `[test-models]` in the latest commit of a same-repository PR or a push to `main` or a tag. The job extracts the portable archive, downloads about 2.4 GB of pinned weights and runs the two speech models with each of the three rewriters. The fixed test voice pauses before and after the meeting time. Use `KOEJI_BIN_DIR` to point the local test at an extracted package.
 

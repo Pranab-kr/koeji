@@ -10,6 +10,10 @@ on:
         description: Test all six offline model combinations
         type: boolean
         default: false
+      test_arch:
+        description: Package and verify the Linux binaries on Arch
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -43,20 +47,25 @@ jobs:
 
   check:
     runs-on: ubuntu-24.04
+    outputs:
+      arch: ${{ steps.editor.outcome == 'success' }}
     steps:
       # The PR merge commit's second parent is the submitted commit.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
-      - name: Read model test opt-in from the PR head
-        id: models
+      - name: Read test opt-ins from the PR head
+        id: tests
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           message=$(git log -1 --format=%B "$PR_HEAD")
           if [[ "$message" == *'[test-models]'* ]]; then
-            echo "requested=true" >> "$GITHUB_OUTPUT"
+            echo "models=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ "$message" == *'[test-arch]'* ]]; then
+            echo "arch=true" >> "$GITHUB_OUTPUT"
           fi
       - *cache
       - *dependencies
@@ -72,7 +81,7 @@ jobs:
       - run: target/release/xtask package linux
       - name: Verify packaged offline dictation with real models
         if: >-
-          inputs.test_models || steps.models.outputs.requested == 'true' ||
+          inputs.test_models || steps.tests.outputs.models == 'true' ||
           (github.event_name == 'push' && contains(github.event.head_commit.message, '[test-models]'))
         env:
           KOEJI_BIN_DIR: ${{ runner.temp }}/koeji-release
@@ -93,3 +102,24 @@ jobs:
         with:
           name: koeji-linux-x86_64
           path: dist/koeji-*-linux-x86_64.tar.gz
+      - name: Share the smoke editor for Arch verification
+        id: editor
+        if: >-
+          inputs.test_arch || steps.tests.outputs.arch == 'true' ||
+          (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[test-arch]')))
+        uses: actions/upload-artifact@v4
+        with:
+          name: koeji-linux-smoke
+          path: target/release/examples/smoke
+          if-no-files-found: error
+          retention-days: 1
+
+  arch:
+    needs: [check, quality]
+    # Quality runs separately on PRs and inline in check on tags and manual runs.
+    if: >-
+      !cancelled() && needs.check.result == 'success' && needs.check.outputs.arch == 'true' &&
+      (github.event_name != 'pull_request' || needs.quality.result == 'success')
+    uses: ./.github/workflows/arch.yml
+    with:
+      prebuilt: true
