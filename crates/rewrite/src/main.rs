@@ -58,7 +58,7 @@ fn main() -> Result<()> {
         "prompt exceeds context"
     );
     let cores = std::thread::available_parallelism().map_or(4, |n| n.get() as i32);
-    let threads = (cores / 2).clamp(4, 6);
+    let threads = (cores / 2).clamp(4, 6).min(cores);
     let params = LlamaContextParams::default()
         .with_n_ctx(NonZeroU32::new(capacity as u32))
         .with_n_batch(capacity as u32)

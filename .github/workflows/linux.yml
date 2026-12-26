@@ -20,6 +20,23 @@ jobs:
       - run: cargo build --locked --release -p koeji --example smoke
       - run: KOEJI_BIN_DIR=target/release xvfb-run -a target/release/examples/smoke --simulate
       - run: cargo run --locked --release -p xtask -- package linux
+      - name: Verify packaged offline dictation with real models
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[test-models]')
+        env:
+          KOEJI_BIN_DIR: ${{ runner.temp }}/koeji-release
+          KOEJI_LOCAL_DIR: ${{ runner.temp }}/koeji-models
+          KOEJI_TEST_WAV: ${{ runner.temp }}/meeting.wav
+        run: |
+          sudo apt-get install -y espeak-ng
+          mkdir -p "$KOEJI_BIN_DIR"
+          tar -xzf dist/koeji-*-linux-x86_64.tar.gz -C "$KOEJI_BIN_DIR" --strip-components=1
+          espeak-ng -v en-us -s 126 -w "$KOEJI_TEST_WAV" 'Please schedule a meeting for Wednesday, at ten, in the morning.'
+          "$KOEJI_BIN_DIR/koeji" --setup whisper parakeet openwhispr speakoflow qwen
+          for rewriter in openwhispr speakoflow qwen; do
+            export KOEJI_TEST_REWRITER="$rewriter"
+            cargo test --locked --workspace local_round_trip -- --ignored --nocapture
+            KOEJI_TEST_PARAKEET=1 cargo test --locked --workspace local_round_trip -- --ignored --nocapture
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: koeji-linux-x86_64

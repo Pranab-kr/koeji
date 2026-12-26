@@ -21,6 +21,8 @@ Run `koeji --setup whisper parakeet openwhispr` using an absolute temporary `KOE
 
 Set `KOEJI_TEST_WAV` to a mono PCM16 WAV saying “Please schedule a meeting for Wednesday at ten in the morning.” Use `cargo test --locked -p koeji-daemon local_round_trip -- --ignored --nocapture`. Repeat with `KOEJI_TEST_PARAKEET=1`. Set `KOEJI_TEST_REWRITER` to `qwen` or `speakoflow` after installing those models. Run disconnected to verify offline use.
 
+For a full Linux package check, include `[test-models]` in the push commit message. The job extracts the portable archive, downloads about 2.4 GB of pinned weights and runs the two speech models with each of the three rewriters. The fixed test voice pauses before and after the meeting time. Use `KOEJI_BIN_DIR` to point the local test at an extracted package.
+
 For the microphone test, run `target/debug/examples/smoke --live parakeet openwhispr`. Keep the test editor focused. Speak briefly during cancellation, then say the test sentence when prompted. The test uses a temporary database, compares the pasted result with the saved final text and checks that exactly one session completed. Capture and clipboard access require a real desktop.
 
 See [native migration checks](NATIVE.md) for visual comparisons and platform acceptance. Historical measurements below describe previous builds and do not establish native performance.

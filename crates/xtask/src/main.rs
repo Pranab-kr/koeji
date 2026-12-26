@@ -9,6 +9,12 @@ use std::{
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 const BINARIES: [&str; 3] = ["koeji", "koeji-speech", "koeji-rewrite"];
+const WINDOWS_LIBRARIES: [&str; 4] = [
+    "onnxruntime.dll",
+    "onnxruntime_providers_shared.dll",
+    "sherpa-onnx-c-api.dll",
+    "sherpa-onnx-cxx-api.dll",
+];
 const DOCS: [&str; 6] = [
     "README.md",
     "RELEASE.md",
@@ -57,6 +63,26 @@ fn package(platform: &str, bin: &Path, dist: &Path) -> Result<PathBuf> {
         let path = bin.join(&name);
         validate(&path, windows)?;
         files.push((name, path, 0o755));
+    }
+    if windows {
+        for name in WINDOWS_LIBRARIES {
+            let path = bin.join(name);
+            validate(&path, true)?;
+            files.push((name.to_owned(), path, 0o755));
+        }
+    }
+    // Exercise the OS loader before archiving. Both workers reject a missing
+    // argument before loading any weights or reading stdin.
+    if windows == cfg!(windows) {
+        for (_, path, _) in &files[1..BINARIES.len()] {
+            let output = std::process::Command::new(path).output()?;
+            ensure!(
+                !output.status.success()
+                    && String::from_utf8_lossy(&output.stderr).contains("missing model"),
+                "Cannot start {}. Check native runtime dependencies.",
+                path.display()
+            );
+        }
     }
     for doc in DOCS {
         files.push((doc.to_owned(), PathBuf::from(doc), 0o644));

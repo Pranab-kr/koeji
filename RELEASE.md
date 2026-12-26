@@ -1,6 +1,6 @@
 # Native build and recovery
 
-This branch builds Windows x64 ZIPs and Linux x86_64 tarballs. Use the existing beta 2 release notes only with that older build. Keep all three executables in one directory. The dashboard and CLI use `koeji`. Local transcription uses `koeji-speech` and local rewriting uses `koeji-rewrite`. The archives exclude weights and personal data.
+This branch builds Windows x64 ZIPs and Linux x86_64 tarballs. Use the existing beta 2 release notes only with that older build. Keep all three executables together with the bundled DLLs on Windows. The dashboard and CLI use `koeji`. Local transcription uses `koeji-speech` and local rewriting uses `koeji-rewrite`. The archives exclude weights and personal data.
 
 ## Build
 
@@ -11,7 +11,7 @@ cargo build --workspace --release --locked
 cargo run -p xtask --release --locked -- package linux
 ```
 
-Use `package windows` for the Windows ZIP. The archives are written to `dist/`. The packager checks executable headers and reopens each archive. Generate and publish a checksum with each release. Windows binaries are unsigned unless signed separately.
+Use `package windows` for the Windows ZIP. The archives are written to `dist/`. The packager checks binary headers, starts both native workers on the target OS and reopens each archive. Generate and publish a checksum with each release. Windows binaries are unsigned unless signed separately.
 
 For Arch, run `makepkg -si` inside `packaging/arch`. The package installs all three executables in `/usr/bin`. The optional systemd user unit starts only the daemon. Leave it disabled during normal desktop use.
 

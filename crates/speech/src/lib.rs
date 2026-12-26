@@ -1,5 +1,10 @@
 use anyhow::{Context, Result};
 use std::path::Path;
+/// Respect limited CPU affinity and cgroup quotas on small desktops and VMs.
+pub fn inference_threads() -> i32 {
+    std::thread::available_parallelism().map_or(4, |n| n.get().min(4) as i32)
+}
+
 pub fn parakeet(path: &Path, samples: &[f32]) -> Result<String> {
     use sherpa_onnx::{OfflineRecognizer, OfflineRecognizerConfig};
     let file = |name: &str| path.with_file_name(name).to_str().map(str::to_owned);
@@ -10,7 +15,7 @@ pub fn parakeet(path: &Path, samples: &[f32]) -> Result<String> {
     model.transducer.joiner = file("joiner.int8.onnx");
     model.tokens = file("tokens.txt");
     model.model_type = Some("nemo_transducer".into());
-    model.num_threads = 4;
+    model.num_threads = inference_threads();
     let recognizer = OfflineRecognizer::create(&config).context("failed to load Parakeet")?;
     let stream = recognizer.create_stream();
     stream.accept_waveform(16000, samples);

@@ -4,7 +4,7 @@ Koeji is a lightweight, fast Rust desktop voice dictation app for **Windows** wi
 
 ## Get started with the native build
 
-Build the workspace below or extract a native archive into a new directory. Keep `koeji`, `koeji-speech` and `koeji-rewrite` together. On Windows the files end in `.exe`. Quit any existing daemon before launching `koeji`. The published [beta 2](https://github.com/Pranab-kr/koeji/releases/tag/v0.1.0-beta.2) predates this change and has different setup instructions.
+Build the workspace below or extract a native archive into a new directory. Keep `koeji`, `koeji-speech` and `koeji-rewrite` together. On Windows keep the four bundled DLLs alongside the three `.exe` files. Quit any existing daemon before launching `koeji`. The published [beta 2](https://github.com/Pranab-kr/koeji/releases/tag/v0.1.0-beta.2) predates this change and has different setup instructions.
 
 1. Open **Settings → Transcription**. Select **Local** and a speech model, or choose a cloud provider and paste a key. Compatible providers need a trusted full endpoint first. Choose a cloud model from the catalog or enter its ID manually.
 2. Choose **Rewrite** if you want edited output. Click **Set up & save** for new local models or **Save changes** for existing ones.

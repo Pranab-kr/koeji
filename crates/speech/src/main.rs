@@ -38,7 +38,7 @@ fn whisper(path: &Path, samples: &[f32]) -> Result<String> {
     let model = WhisperContext::new_with_params(path, WhisperContextParameters::default())?;
     let mut state = model.create_state()?;
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-    params.set_n_threads(4);
+    params.set_n_threads(koeji_speech::inference_threads());
     params.set_language(Some("auto"));
     params.set_print_progress(false);
     params.set_print_realtime(false);
