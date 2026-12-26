@@ -23,7 +23,7 @@ const DOCS: [&str; 6] = [
     "docs/rules.example.json",
     "docs/NATIVE.md",
 ];
-const VERSION: &str = "0.1.0-beta.2";
+const VERSION: &str = "0.1.0-beta.3";
 
 fn validate(path: &Path, windows: bool) -> Result<()> {
     let mut file = File::open(path).with_context(|| {

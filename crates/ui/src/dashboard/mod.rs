@@ -450,28 +450,33 @@ impl Render for Dashboard {
                 _ => self.preferences(w, cx),
             });
         }
-        // Reserve the same gutter on each page even when no scrolling is needed.
-        let mut main = column().flex_1().min_w_0().h_full().pr(px(15.));
-        main = main.child(
-            div()
-                .id("main")
-                .min_h_0()
-                .when(self.page != 4, |d| d.flex_1())
-                .overflow_y_scroll()
-                .track_scroll(&self.scroll)
-                .child(column().items_center().child(content.with_animation(
-                    ("page", self.page * 4 + self.tab),
-                    Animation::new(Duration::from_millis(200)),
-                    |d, t| {
-                        d.relative()
-                            .top(px(5. * (1. - t).powi(2)))
-                            .opacity(1. - (1. - t).powi(2))
-                    },
-                ))),
-        );
-        if self.page == 4 && self.loaded {
-            main = main.child(self.save_bar(pad, cx));
-        }
+        let settings = self.page == 4 && self.loaded;
+        let content = content
+            .when(settings, |d| d.self_center().flex_initial().min_h_0())
+            .with_animation(
+                ("page", self.page * 4 + self.tab),
+                Animation::new(Duration::from_millis(200)),
+                |d, t| {
+                    d.relative()
+                        .top(px(5. * (1. - t).powi(2)))
+                        .opacity(1. - (1. - t).powi(2))
+                },
+            );
+        // Settings scrolls inside the card so the tabs and save bar stay reachable.
+        let main = column().flex_1().min_w_0().h_full().pr(px(15.));
+        let main = if settings {
+            main.child(content).child(self.save_bar(pad, cx))
+        } else {
+            main.child(
+                div()
+                    .id("main")
+                    .min_h_0()
+                    .flex_1()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
+                    .child(column().items_center().child(content)),
+            )
+        };
         let mut root = div()
             .size_full()
             .flex()

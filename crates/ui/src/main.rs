@@ -19,6 +19,7 @@ use std::{
 };
 
 type Sender = async_channel::Sender<Event>;
+
 enum Event {
     Open,
     Control(Command),
@@ -216,5 +217,28 @@ fn main() -> ExitCode {
             eprintln!("{e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn dashboard_icon_loads_at_taskbar_and_title_bar_sizes() {
+    use windows_sys::Win32::{
+        System::LibraryLoader::GetModuleHandleW,
+        UI::WindowsAndMessaging::{IMAGE_ICON, LR_SHARED, LoadImageW},
+    };
+    // GPUI uses the first icon group in the application module on Windows.
+    for size in [16, 32] {
+        let icon = unsafe {
+            LoadImageW(
+                GetModuleHandleW(std::ptr::null()),
+                std::ptr::without_provenance(1),
+                IMAGE_ICON,
+                size,
+                size,
+                LR_SHARED,
+            )
+        };
+        assert!(!icon.is_null(), "missing {size}px Koeji icon");
     }
 }

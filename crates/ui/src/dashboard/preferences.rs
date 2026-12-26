@@ -1,4 +1,5 @@
 use super::*;
+use gpui_component::scroll::Scrollbar;
 
 const GUIDES: [(&str, &str, &str); 5] = [
     (
@@ -277,7 +278,7 @@ impl Dashboard {
                     }),
             );
         }
-        let mut card = p.card().gap(px(23.)).text_size(px(14.)).child(title(
+        let mut card = column().gap(px(23.)).text_size(px(14.)).child(title(
             if self.tab == 3 {
                 "Local history"
             } else {
@@ -341,7 +342,22 @@ impl Dashboard {
                 ))
             }
         };
-        column().child(tabs).child(card)
+        // Keep the rounded border outside the rectangular scroll clip.
+        let fields = div()
+            .id("settings-fields")
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .child(card.px(px(12.)).py(px(10.)));
+        let panel = p.card().flex_initial().min_h_0().p(px(12.)).child(
+            column()
+                .relative()
+                .flex_initial()
+                .min_h_0()
+                .child(fields)
+                .child(Scrollbar::vertical(&self.scroll)),
+        );
+        column().flex_initial().min_h_0().child(tabs).child(panel)
     }
 
     fn recording(&mut self, w: &mut Window, cx: &mut Cx) -> Div {

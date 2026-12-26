@@ -154,7 +154,8 @@ impl Palette {
         action: impl Fn(&mut Dashboard, &mut Window, &mut Cx) + 'static,
     ) -> Stateful<Div> {
         self.base_button(label, symbol, cx, action)
-            .hover(move |d| d.bg(rgb(self.hover)).relative().top(px(-1.)))
+            // Changing position on hover displaces absolute controls such as Refresh.
+            .hover(move |d| d.bg(rgb(self.hover)))
     }
     pub fn base_button(
         self,
