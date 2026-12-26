@@ -1,0 +1,13 @@
+# CI only. Use the normal package layout and dependencies with the exact
+# binaries already built, tested and archived by the Linux job.
+source "$startdir/PKGBUILD"
+makedepends=()
+options+=(!strip)
+unset -f prepare check
+
+build() {
+    local bin
+    for bin in koeji koeji-speech koeji-rewrite; do
+        install -Dm755 "$startdir/../../portable/$bin" "$srcdir/target/release/$bin"
+    done
+}

@@ -6,9 +6,12 @@ on:
         description: Optional release tag to rebuild with this workflow
         type: string
         required: false
-  push:
-    tags:
-      - 'v*'
+  workflow_call:
+    inputs:
+      prebuilt:
+        description: Package the Linux artifact from this run
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -19,18 +22,35 @@ jobs:
     steps:
       - name: Install build dependencies
         run: |
-          pacman -Syu --noconfirm --needed base-devel git rustup pkgconf cmake clang \
+          pacman -Syu --noconfirm --needed base-devel git \
             alsa-lib fontconfig freetype2 libxkbcommon libxkbcommon-x11 \
             libxcb libx11 wayland vulkan-icd-loader
+          useradd -m builder
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.source_tag && format('refs/tags/{0}', inputs.source_tag) || github.sha }}
       - name: Build Arch package with makepkg
+        if: ${{ !inputs.prebuilt }}
         run: |
-          useradd -m builder
+          pacman -S --noconfirm --needed rustup pkgconf cmake clang
           su - builder -c 'rustup default stable'
           chown -R builder:builder "$PWD"
           su - builder -c "cd '$PWD/packaging/arch' && KOEJI_SRC='$PWD' makepkg -f --noconfirm"
+      - uses: actions/download-artifact@v4
+        if: inputs.prebuilt
+        with:
+          name: koeji-linux-x86_64
+          path: portable
+      - uses: actions/download-artifact@v4
+        if: inputs.prebuilt
+        with:
+          name: koeji-linux-smoke
+          path: editor
+      - name: Package this run's Linux binaries
+        if: inputs.prebuilt
+        run: |
+          chown -R builder:builder "$PWD"
+          su - builder -c "cd '$PWD' && tar -xzf portable/koeji-*-linux-x86_64.tar.gz -C portable --strip-components=1 && cd packaging/arch && makepkg -p PKGBUILD.bin --noconfirm"
       - name: Verify installed package in a fresh user session
         run: |
           pacman -S --noconfirm --needed xorg-server-xvfb xorg-xauth openbox xdotool xclip xorg-xprop vulkan-swrast ttf-dejavu
@@ -39,12 +59,18 @@ jobs:
           pacman -U --noconfirm packaging/arch/koeji-[0-9]*.pkg.tar.zst
           pacman -Qkk koeji
           useradd -m tester
-          # makepkg's check() runs cargo test --workspace --release, including examples.
-          # Older tags or builds with checks disabled may need the standalone build.
-          if [ ! -x packaging/arch/src/target/release/examples/smoke ]; then
+          editor=packaging/arch/src/target/release/examples/smoke
+          if [ "${{ inputs.prebuilt }}" = true ]; then
+            editor=editor/smoke
+            for bin in koeji koeji-speech koeji-rewrite; do
+              cmp "portable/$bin" "/usr/bin/$bin"
+              su - tester -c "ldd /usr/bin/$bin" > "$bin.libs"
+              if grep 'not found' "$bin.libs"; then exit 1; fi
+            done
+          elif [ ! -x "$editor" ]; then
             su - builder -c "cd '$PWD' && CARGO_TARGET_DIR='$PWD/packaging/arch/src/target' cargo build --locked --release -p koeji --example smoke"
           fi
-          install -Dm755 packaging/arch/src/target/release/examples/smoke /home/tester/smoke
+          install -Dm755 "$editor" /home/tester/smoke
           su - tester -c 'koeji --help && CI=true KOEJI_BIN_DIR=/usr/bin xvfb-run -a ./smoke --simulate'
       - uses: actions/upload-artifact@v4
         if: always()

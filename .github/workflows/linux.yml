@@ -45,3 +45,18 @@ jobs:
         with:
           name: koeji-linux-x86_64
           path: dist/koeji-*-linux-x86_64.tar.gz
+      - name: Share the smoke editor for Arch verification
+        if: &arch_build github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[test-arch]'))
+        uses: actions/upload-artifact@v4
+        with:
+          name: koeji-linux-smoke
+          path: target/release/examples/smoke
+          if-no-files-found: error
+          retention-days: 1
+
+  arch:
+    needs: check
+    if: *arch_build
+    uses: ./.github/workflows/arch.yml
+    with:
+      prebuilt: true
