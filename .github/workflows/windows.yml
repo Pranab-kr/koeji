@@ -1,5 +1,10 @@
 name: Windows
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+    tags: ['**']
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -45,7 +50,7 @@ jobs:
       - *checkout
       - *cache
       - *sherpa
-      - if: github.event_name == 'push'
+      - if: github.event_name != 'pull_request'
         run: *verify
       # Only an exact cache key covers .cargo/config.toml (GGML_NATIVE).
       # Cargo alone misses flag changes on a fallback restore.
