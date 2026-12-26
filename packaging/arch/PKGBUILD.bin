@@ -1,13 +1,17 @@
-# CI only. Use the normal package layout and dependencies with the exact
-# binaries already built, tested and archived by the Linux job.
+# CI only. Use the native layout with the portable Linux executables.
 source "$startdir/PKGBUILD"
+pkgname=koeji-bin
+pkgdesc="Koeji desktop voice dictation (prebuilt Linux binaries)"
+provides=("koeji=$pkgver")
+conflicts=('koeji')
 makedepends=()
-options+=(!strip)
+# The staged files are already stripped and checked byte-for-byte after install.
+options+=(!strip !debug)
 unset -f prepare check
 
 build() {
     local bin
     for bin in koeji koeji-speech koeji-rewrite; do
-        install -Dm755 "$startdir/../../portable/$bin" "$srcdir/target/release/$bin"
+        install -Dm755 "${KOEJI_PORTABLE_DIR:?}/$bin" "$srcdir/target/release/$bin"
     done
 }

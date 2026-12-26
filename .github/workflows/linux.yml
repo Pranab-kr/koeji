@@ -1,5 +1,19 @@
 name: Linux
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+    tags: ['**']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      test_models:
+        description: Test all six offline model combinations
+        type: boolean
+        default: false
+      test_arch:
+        description: Package and verify the Linux binaries on Arch
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -7,25 +21,68 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ (github.ref_type == 'tag' || github.ref == 'refs/heads/main') && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.ref_type == 'branch' && github.ref != 'refs/heads/main') }}
 jobs:
-  check:
+  # PR jobs share the base branch cache read-only. Keep verification inline
+  # on pushes so a failed release check prevents packaging and upload.
+  quality:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: Swatinem/rust-cache@v2
-      - run: |
+      - &cache
+        id: rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: check
+          save-if: ${{ github.event_name == 'push' && github.ref_type != 'tag' }}
+      - &dependencies
+        run: |
+          # Sherpa treats even an empty lib directory left by rust-cache as complete.
+          rm -rf target/sherpa-onnx-prebuilt
           sudo apt-get update
           sudo apt-get install -y cmake clang libclang-dev libasound2-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libxcb1-dev libx11-xcb-dev libvulkan-dev mesa-vulkan-drivers xvfb xauth openbox xdotool xclip x11-utils
-      - run: rustup component add clippy
-      - run: cargo clippy --workspace --locked --all-targets -- -D warnings
-      - run: cargo test --locked --workspace
-      # whisper-rs-sys does not track GGML_NATIVE changes in Cargo's build cache.
-      - run: cargo clean --release -p whisper-rs-sys
+      - run: &verify |
+          rustup component add clippy
+          cargo clippy --workspace --locked --all-targets -- -D warnings
+          cargo test --locked --workspace
+
+  check:
+    runs-on: ubuntu-24.04
+    outputs:
+      arch: ${{ steps.editor.outcome == 'success' }}
+    steps:
+      # The PR merge commit's second parent is the submitted commit.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Read test opt-ins from the PR head
+        id: tests
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          message=$(git log -1 --format=%B "$PR_HEAD")
+          if [[ "$message" == *'[test-models]'* ]]; then
+            echo "models=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ "$message" == *'[test-arch]'* ]]; then
+            echo "arch=true" >> "$GITHUB_OUTPUT"
+          fi
+      - *cache
+      - *dependencies
+      - if: github.event_name != 'pull_request'
+        run: *verify
+      # Only an exact cache key covers .cargo/config.toml (GGML_NATIVE).
+      # Cargo alone misses flag changes on a fallback restore.
+      - if: steps.rust.outputs.cache-hit != 'true'
+        run: cargo clean --release -p whisper-rs-sys
       # Resolve features once. Building the editor separately recompiles GPUI.
       - run: cargo build --locked --workspace --release --bins --example smoke
       - run: KOEJI_BIN_DIR=target/release xvfb-run -a target/release/examples/smoke --simulate
       - run: target/release/xtask package linux
       - name: Verify packaged offline dictation with real models
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[test-models]')
+        if: >-
+          inputs.test_models || steps.tests.outputs.models == 'true' ||
+          (github.event_name == 'push' && contains(github.event.head_commit.message, '[test-models]'))
         env:
           KOEJI_BIN_DIR: ${{ runner.temp }}/koeji-release
           KOEJI_LOCAL_DIR: ${{ runner.temp }}/koeji-models
@@ -46,7 +103,10 @@ jobs:
           name: koeji-linux-x86_64
           path: dist/koeji-*-linux-x86_64.tar.gz
       - name: Share the smoke editor for Arch verification
-        if: &arch_build github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[test-arch]'))
+        id: editor
+        if: >-
+          inputs.test_arch || steps.tests.outputs.arch == 'true' ||
+          (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[test-arch]')))
         uses: actions/upload-artifact@v4
         with:
           name: koeji-linux-smoke
@@ -55,8 +115,11 @@ jobs:
           retention-days: 1
 
   arch:
-    needs: check
-    if: *arch_build
+    needs: [check, quality]
+    # Quality runs separately on PRs and inline in check on tags and manual runs.
+    if: >-
+      !cancelled() && needs.check.result == 'success' && needs.check.outputs.arch == 'true' &&
+      (github.event_name != 'pull_request' || needs.quality.result == 'success')
     uses: ./.github/workflows/arch.yml
     with:
       prebuilt: true
