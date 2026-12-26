@@ -160,7 +160,12 @@ pub async fn rewrite(stage: &Stage, text: &str, prompt: &str, mode: Mode) -> Res
 }
 
 #[cfg(test)]
+#[path = "../../../tests/support/meeting.rs"]
+mod meeting;
+
+#[cfg(test)]
 mod tests {
+    use super::meeting::preserves_meeting;
     use super::*;
     use koeji_core::profile::{Profile, Provider};
     #[test]
@@ -188,45 +193,6 @@ mod tests {
         assert!(!stage.valid_local(false));
         stage.endpoint = "https://example.test".into();
         assert!(!stage.valid_local(true));
-    }
-
-    // Clean can normalize a spoken time to "10:00 AM". Verify the actual
-    // appointment, including the time of day, at both stages of the pipeline.
-    fn preserves_meeting(text: &str) -> bool {
-        let words = text.to_ascii_lowercase().replace('.', "").replace(',', " ");
-        let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
-        words.contains("wednesday")
-            && words.contains("meeting")
-            && [
-                "ten in the morning",
-                "10 in the morning",
-                "10:00 in the morning",
-                "10 am",
-                "10am",
-                "10:00 am",
-                "10:00am",
-                "ten am",
-            ]
-            .iter()
-            .any(|time| words.contains(&format!("at {time}")))
-    }
-
-    #[test]
-    fn meeting_time_can_be_formatted_but_not_lost() {
-        for (time, expected) in [
-            ("at ten in the morning", true),
-            ("at 10:00 AM", true),
-            ("at 10 a.m.", true),
-            ("at 10 PM", false),
-            ("at 10:30 AM", false),
-            ("and in the morning", false),
-            ("at 11 in the morning", false),
-        ] {
-            assert_eq!(
-                preserves_meeting(&format!("Schedule a meeting for Wednesday {time}.")),
-                expected
-            );
-        }
     }
 
     #[tokio::test(flavor = "current_thread")]

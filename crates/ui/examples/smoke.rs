@@ -1,4 +1,7 @@
 //! Run inside a disposable graphical session. The simulator replaces clipboard text.
+#[path = "../../../tests/support/meeting.rs"]
+mod meeting;
+
 use gpui::{prelude::*, *};
 use gpui_component::{
     Root,
@@ -87,6 +90,12 @@ fn test_editor(state: Arc<Mutex<(bool, String)>>, models: Vec<String>) {
     let app = bin.join(format!("koeji{}", std::env::consts::EXE_SUFFIX));
     let cli = |cmd: &str| {
         let output = Command::new(&app).arg(cmd).output().unwrap();
+        if cmd != "status" && !output.status.success() {
+            eprintln!(
+                "koeji {cmd} failed with {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            );
+        }
         String::from_utf8_lossy(&output.stdout).trim().to_owned()
     };
     assert!(
@@ -112,8 +121,11 @@ fn test_editor(state: Arc<Mutex<(bool, String)>>, models: Vec<String>) {
     let pause = |ms| std::thread::sleep(Duration::from_millis(ms));
     pause(500);
     assert_eq!(cli("start"), "Recording");
-    pause(750);
-    if !simulated {
+    if simulated {
+        pause(750);
+    } else {
+        println!("Speak for two seconds to test cancellation.");
+        pause(3000);
         assert_eq!(cli("stop"), "Transcribing");
         pause(200);
     }
@@ -181,12 +193,9 @@ fn test_editor(state: Arc<Mutex<(bool, String)>>, models: Vec<String>) {
             state.lock().unwrap().1.replace("\r\n", "\n") == entry.text.replace("\r\n", "\n")
         });
         for text in [&entry.raw, &entry.text] {
-            let text = text.to_lowercase();
             assert!(
-                ["meeting", "wednesday", "morning"]
-                    .iter()
-                    .all(|word| text.contains(word))
-                    && (text.contains("ten") || text.contains("10"))
+                meeting::preserves_meeting(text),
+                "missing or changed appointment in {text:?}"
             );
         }
     }

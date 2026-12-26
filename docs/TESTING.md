@@ -23,9 +23,27 @@ Set `KOEJI_TEST_WAV` to a mono PCM16 WAV saying “Please schedule a meeting for
 
 For a full Linux package check, include `[test-models]` in the push commit message. The job extracts the portable archive, downloads about 2.4 GB of pinned weights and runs the two speech models with each of the three rewriters. The fixed test voice pauses before and after the meeting time. Use `KOEJI_BIN_DIR` to point the local test at an extracted package.
 
-For the microphone test, run `target/debug/examples/smoke --live parakeet openwhispr`. Keep the test editor focused. Speak briefly during cancellation, then say the test sentence when prompted. The test uses a temporary database, compares the pasted result with the saved final text and checks that exactly one session completed. Capture and clipboard access require a real desktop.
+For the microphone test, run `target/debug/examples/smoke --live parakeet openwhispr`. Keep the test editor focused. On Linux, enable AT-SPI accessibility so the daemon can identify the focused edit field. Speak for two seconds at the cancellation prompt, then say the test sentence at the second prompt. The test uses a temporary database, compares the pasted result with the saved final text and checks that exactly one session completed. Capture and clipboard access require a real desktop.
 
 See [native migration checks](NATIVE.md) for visual comparisons and platform acceptance. Historical measurements below describe previous builds and do not establish native performance.
+
+## GPUI migration results
+
+The following observations use Linux build `4377ce8`. Hardware and operating system coverage is limited to the environments listed here.
+
+| Check | Result |
+| --- | --- |
+| [Portable archive](https://github.com/Pranab-kr/koeji/actions/runs/51895083481) | Both speech models passed with each of the three GGUF rewriters. The raw and cleaned text preserved the day and time in the test recording. |
+| X11 with Openbox | Simulated start, cancel, focus preservation, retry, clipboard restoration and copy-last passed. A test StatusNotifier host registered the tray, reopened a closed dashboard, toggled, cancelled and quit. |
+| X11 with a PulseAudio monitor | A synthesized WAV passed through the capture device, Parakeet, OpenWhispr and automatic paste into GTK and GPUI text fields. The GPUI smoke test cancelled the first transcription and verified exactly one saved result. An editor without accessibility data required Retry. |
+| Compatible provider on loopback | Raw skipped rewriting. Clean, Structured and Custom sent their selected prompts. HTTP 503 during rewrite retained the transcript for manual recovery and left the editor empty. |
+| Sway with a compositor binding | Simulated recording, pill, stop, copy-last and cancellation passed. |
+
+### Animation comparison
+
+At 1040 × 740, both dashboards target a 200 ms entrance animation. On a virtual X11 display with a two-core CPU quota and no hardware GPU, the GPUI release using Mesa lavapipe showed a median of 5 visible changes per transition. The previous dashboard from `3d81e0a` in Chromium with mocked IPC and GPU acceleration disabled showed 13. Both runs alternated History and Overview, discarded one warm-up, then sampled color changes in a 20 × 20 region of the Overview card over 12 entries. Median and p95 intervals between visible changes were 43.9 and 107.9 ms for GPUI and 16.2 and 33.2 ms for Chromium.
+
+This test measures changes reaching the virtual display. It cannot establish hardware frame rates or performance in the original Tauri runtime. Software rendering was visibly less smooth. Repeat on real graphics hardware before claiming animation parity. Font metrics, native controls and scrolling also differ from the web dashboard.
 
 ## Windows checks
 
