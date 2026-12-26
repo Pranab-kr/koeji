@@ -250,6 +250,14 @@ impl App {
                     job.abort()
                 }
                 self.session.cancel();
+                // Reap even a still-starting overlay before acknowledging quit.
+                // Otherwise it can outlive the daemon and the display server.
+                if cmd == Command::Quit
+                    && let Some(mut pill) = self.pill.take()
+                {
+                    let _ = pill.kill();
+                    let _ = pill.wait();
+                }
             }
             Command::Copy | Command::Retry => {
                 if !self.unsaved

@@ -190,6 +190,45 @@ mod tests {
         assert!(!stage.valid_local(true));
     }
 
+    // Clean can normalize a spoken time to "10:00 AM". Verify the actual
+    // appointment, including the time of day, at both stages of the pipeline.
+    fn preserves_meeting(text: &str) -> bool {
+        let words = text.to_ascii_lowercase().replace('.', "").replace(',', " ");
+        let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+        words.contains("wednesday")
+            && words.contains("meeting")
+            && [
+                "ten in the morning",
+                "10 in the morning",
+                "10:00 in the morning",
+                "10 am",
+                "10am",
+                "10:00 am",
+                "10:00am",
+                "ten am",
+            ]
+            .iter()
+            .any(|time| words.contains(&format!("at {time}")))
+    }
+
+    #[test]
+    fn meeting_time_can_be_formatted_but_not_lost() {
+        for (time, expected) in [
+            ("at ten in the morning", true),
+            ("at 10:00 AM", true),
+            ("at 10 a.m.", true),
+            ("at 10 PM", false),
+            ("at 10:30 AM", false),
+            ("and in the morning", false),
+            ("at 11 in the morning", false),
+        ] {
+            assert_eq!(
+                preserves_meeting(&format!("Schedule a meeting for Wednesday {time}.")),
+                expected
+            );
+        }
+    }
+
     #[tokio::test(flavor = "current_thread")]
     #[ignore = "Requires local models and synthetic Wednesday WAV"]
     async fn local_round_trip() {
@@ -201,7 +240,10 @@ mod tests {
         let start = std::time::Instant::now();
         let text = run(&speech, true, wav).await.unwrap();
         println!("{} elapsed {:?}", speech.model, start.elapsed());
-        assert!(text.to_lowercase().contains("wednesday"));
+        assert!(
+            preserves_meeting(&text),
+            "unexpected test transcription: {text}"
+        );
         let start = std::time::Instant::now();
         let mut stage = Stage::new(Provider::Local, false);
         let key = std::env::var("KOEJI_TEST_REWRITER").unwrap_or_else(|_| "openwhispr".into());
@@ -214,12 +256,9 @@ mod tests {
             .await
             .unwrap();
         println!("{label} elapsed {:?}", start.elapsed());
-        let cleaned = cleaned.to_lowercase();
         assert!(
-            cleaned.contains("wednesday")
-                && cleaned.contains("meeting")
-                && cleaned.contains("morning")
-                && (cleaned.contains("10") || cleaned.contains("ten"))
+            preserves_meeting(&cleaned),
+            "unexpected test rewrite: {cleaned}"
         );
     }
 }
