@@ -2,6 +2,10 @@ name: Windows
 on: [push, pull_request]
 permissions:
   contents: read
+concurrency:
+  # Never cancel a release or an integration build, including pending jobs.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ (github.ref_type == 'tag' || github.ref == 'refs/heads/main') && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.ref_type == 'branch' && github.ref != 'refs/heads/main') }}
 jobs:
   # Branch pushes populate a combined Cargo cache. PRs and tags can read it
   # from both jobs without racing to save two different partial caches.

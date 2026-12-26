@@ -2,6 +2,10 @@ name: Linux
 on: [push, pull_request]
 permissions:
   contents: read
+concurrency:
+  # Never cancel a release or an integration build, including pending jobs.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ (github.ref_type == 'tag' || github.ref == 'refs/heads/main') && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.ref_type == 'branch' && github.ref != 'refs/heads/main') }}
 jobs:
   # Branch pushes populate a combined Cargo cache. PRs and tags can read it
   # from both jobs without racing to save two different partial caches.
@@ -38,10 +42,10 @@ jobs:
       # Cargo alone misses flag changes on a fallback restore.
       - if: steps.rust.outputs.cache-hit != 'true'
         run: cargo clean --release -p whisper-rs-sys
-      - run: cargo build --locked --workspace --release
-      - run: cargo build --locked --release -p koeji --example smoke
+      # Resolve features once. Building the editor separately recompiles GPUI.
+      - run: cargo build --locked --workspace --release --bins --example smoke
       - run: KOEJI_BIN_DIR=target/release xvfb-run -a target/release/examples/smoke --simulate
-      - run: cargo run --locked --release -p xtask -- package linux
+      - run: target/release/xtask package linux
       - name: Verify packaged offline dictation with real models
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[test-models]')
         env:
