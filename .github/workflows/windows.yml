@@ -7,10 +7,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ (github.ref_type == 'tag' || github.ref == 'refs/heads/main') && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.ref_type == 'branch' && github.ref != 'refs/heads/main') }}
 jobs:
-  # Branch pushes populate a combined Cargo cache. PRs and tags can read it
-  # from both jobs without racing to save two different partial caches.
+  # PR jobs share the base branch cache read-only. Keep verification inline
+  # on pushes so a failed release check prevents packaging and upload.
   quality:
-    if: github.event_name == 'pull_request' || github.ref_type == 'tag'
+    if: github.event_name == 'pull_request'
     runs-on: windows-latest
     steps:
       - &checkout
@@ -45,7 +45,7 @@ jobs:
       - *checkout
       - *cache
       - *sherpa
-      - if: github.event_name == 'push' && github.ref_type != 'tag'
+      - if: github.event_name == 'push'
         run: *verify
       # Only an exact cache key covers .cargo/config.toml (GGML_NATIVE).
       # Cargo alone misses flag changes on a fallback restore.
