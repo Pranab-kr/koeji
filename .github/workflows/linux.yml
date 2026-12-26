@@ -16,10 +16,10 @@ jobs:
       - run: cargo test --locked --workspace
       # whisper-rs-sys does not track GGML_NATIVE changes in Cargo's build cache.
       - run: cargo clean --release -p whisper-rs-sys
-      - run: cargo build --locked --workspace --release
-      - run: cargo build --locked --release -p koeji --example smoke
+      # Resolve features once. Building the editor separately recompiles GPUI.
+      - run: cargo build --locked --workspace --release --bins --example smoke
       - run: KOEJI_BIN_DIR=target/release xvfb-run -a target/release/examples/smoke --simulate
-      - run: cargo run --locked --release -p xtask -- package linux
+      - run: target/release/xtask package linux
       - name: Verify packaged offline dictation with real models
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[test-models]')
         env:
