@@ -36,10 +36,16 @@ pub fn root() -> Option<PathBuf> {
 fn worker(audio: bool) -> Result<PathBuf, State> {
     let mut path = std::env::current_exe().map_err(|_| State::LocalError)?;
     path.pop();
-    // Cargo places the daemon test harness in target/{profile}/deps.
+    // Test harnesses may live in deps/ or a per-crate build directory.
     #[cfg(test)]
-    if path.ends_with("deps") {
-        path.pop();
+    {
+        if let Some(bin) = std::env::var_os("KOEJI_BIN_DIR") {
+            path = PathBuf::from(bin);
+        } else if path.ends_with("deps") {
+            path.pop();
+        } else if let Some(build) = path.ancestors().find(|p| p.ends_with("build")) {
+            path = build.parent().ok_or(State::LocalError)?.to_path_buf();
+        }
     }
     path.push(if audio {
         "koeji-speech"

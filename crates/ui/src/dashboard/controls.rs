@@ -1,6 +1,6 @@
 use super::*;
 use gpui_component::{
-    IndexPath,
+    IndexPath, Sizable,
     select::{SearchableVec, Select, SelectEvent, SelectItem, SelectState},
 };
 
@@ -388,7 +388,7 @@ impl Dashboard {
             .disabled(
                 !self.progress.is_empty() && label != "Search history" && label != "Test phrase",
             )
-            .h(px(43.))
+            .with_size(gpui_component::Size::Large)
     }
     pub(super) fn area(
         &mut self,

@@ -243,6 +243,9 @@ impl Dashboard {
             .overflow_hidden()
             .rounded(px(15.))
             .bg(rgb(0x23372e))
+            .shadow(vec![
+                BoxShadow::new(px(0.), px(5.), rgba(0x1736250a).into()).blur_radius(px(14.)),
+            ])
             .text_color(rgb(0xf5fff8))
             .px(px(if compact { 20. } else { 24. }))
             .py(px(21.))
