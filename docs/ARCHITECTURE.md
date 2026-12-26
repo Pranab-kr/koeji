@@ -2,7 +2,7 @@
 
 ## Decisions and experiments
 
-The desktop build ships a single executable. Tauri owns the dashboard, single-instance activation and tray. Closing the window unloads the dashboard webview to keep background memory low (falling back to hiding while a local model installation is running) and recreates it on reopen. Quit requests daemon shutdown over IPC. The same executable accepts CLI commands and runs the non-activating GPUI overlay in a temporary process.
+GPUI renders the dashboard and the non-activating overlay. A separate activation socket brings the existing dashboard forward on a second launch. Closing the dashboard leaves hotkeys, tray actions and the daemon running. Quitting sends the daemon an IPC command. Each local inference stage runs in a separate process with piped input and UTF-8 output. The daemon cancels a pending request by dropping the child. Only the installer contacts Hugging Face.
 
 ## Components
 
@@ -11,9 +11,12 @@ The desktop build ships a single executable. Tauri owns the dashboard, single-in
 | koeji-core | Session state, audio conversion, provider interfaces, snippet rules, rewrite modes and retention policy |
 | koeji-daemon | Rust library owning capture, hotkeys, credentials, storage, delivery and session lifetime |
 | koeji-cli | Short-lived CLI for compositor bindings and manual control |
-| koeji | Tauri dashboard, tray, process entry point and recording overlay |
+| koeji | GPUI dashboard, tray, process entry point and recording overlay |
+| koeji-speech | PCM16 resampling, Whisper and Parakeet transcription |
+| koeji-rewrite | GGUF chat formatting and bounded greedy decoding |
+| xtask | Windows ZIP and Linux tarball creation |
 
-Phase 1 uses a single local Windows named pipe scoped to the current account SID. The first server instance owns the endpoint. Local programs running as that account can issue commands. Replies contain state, level, simulator and cleanup flags. The dashboard polls when visible and the pill polls during a session. The pill requests no initial focus and intercepts mouse activation.
+Windows uses a single local Windows named pipe scoped to the current account SID. The first server instance owns the endpoint. Local programs running as that account can issue commands. Replies contain state, level, simulator and cleanup flags. The dashboard polls when visible and the pill polls during a session. The pill requests no initial focus and intercepts mouse activation.
 
 The daemon owns a CPAL stream, a two-minute mono PCM buffer, and a Windows hotkey. It encodes a 16-bit WAV at the device rate, then makes cancellable provider requests. The daemon assigns session IDs and ignores late results. Audio and transcript text stay out of the control pipe. The Linux daemon uses a mode 0600 Unix socket in a private XDG runtime directory. An exclusive file lock protects socket startup. Desktop shortcuts invoke the same CLI protocol as on Windows.
 

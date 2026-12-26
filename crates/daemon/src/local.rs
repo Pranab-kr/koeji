@@ -19,7 +19,7 @@ pub fn root() -> Option<PathBuf> {
     // Keep existing portable installs. New installs also work under /usr/bin
     // and survive replacing the application directory on upgrade.
     let portable = root.join("local");
-    if portable.join("venv").is_dir() {
+    if portable.is_dir() {
         return Some(portable);
     }
     #[cfg(windows)]
@@ -33,12 +33,32 @@ pub fn root() -> Option<PathBuf> {
     Some(data.join("local"))
 }
 
-pub fn interpreter(root: &std::path::Path) -> PathBuf {
-    root.join(if cfg!(windows) {
-        "venv/Scripts/python.exe"
+fn worker(audio: bool) -> Result<PathBuf, State> {
+    let mut path = std::env::current_exe().map_err(|_| State::LocalError)?;
+    path.pop();
+    // Test harnesses may live in deps/ or a per-crate build directory.
+    #[cfg(test)]
+    {
+        if let Some(bin) = std::env::var_os("KOEJI_BIN_DIR") {
+            path = PathBuf::from(bin);
+        } else if path.ends_with("deps") {
+            path.pop();
+        } else if let Some(build) = path.ancestors().find(|p| p.ends_with("build")) {
+            path = build.parent().ok_or(State::LocalError)?.to_path_buf();
+        }
+    }
+    path.push(if audio {
+        "koeji-speech"
     } else {
-        "venv/bin/python"
-    })
+        "koeji-rewrite"
+    });
+    #[cfg(windows)]
+    path.set_extension("exe");
+    Ok(path)
+}
+
+pub fn worker_available(audio: bool) -> bool {
+    worker(audio).is_ok_and(|p| p.is_file())
 }
 
 pub fn paths(stage: &Stage, audio: bool) -> Result<(PathBuf, PathBuf), State> {
@@ -46,7 +66,7 @@ pub fn paths(stage: &Stage, audio: bool) -> Result<(PathBuf, PathBuf), State> {
         return Err(State::LocalError);
     }
     let root = root().ok_or(State::LocalError)?;
-    let python = interpreter(&root);
+    let executable = worker(audio)?;
     if stage.model == koeji_core::profile::SPEAKOFLOW
         && !root.join("speakoflow-prompt.txt").is_file()
     {
@@ -62,17 +82,16 @@ pub fn paths(stage: &Stage, audio: bool) -> Result<(PathBuf, PathBuf), State> {
     } else {
         root.join(&stage.model)
     };
-    if !root.is_absolute() || !python.is_file() || !model.is_file() {
+    if !root.is_absolute() || !executable.is_file() || !model.is_file() {
         return Err(State::LocalError);
     }
-    Ok((python, model))
+    Ok((executable, model))
 }
 
 pub async fn run(stage: &Stage, audio: bool, data: Vec<u8>) -> Result<String, State> {
-    let (python, model) = paths(stage, audio)?;
-    let mut cmd = Command::new(python);
-    cmd.args(["-I", "-c", include_str!("inference.py")])
-        .arg(model)
+    let (executable, model) = paths(stage, audio)?;
+    let mut cmd = Command::new(executable);
+    cmd.arg(model)
         .kill_on_drop(true)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -141,7 +160,12 @@ pub async fn rewrite(stage: &Stage, text: &str, prompt: &str, mode: Mode) -> Res
 }
 
 #[cfg(test)]
+#[path = "../../../tests/support/meeting.rs"]
+mod meeting;
+
+#[cfg(test)]
 mod tests {
+    use super::meeting::preserves_meeting;
     use super::*;
     use koeji_core::profile::{Profile, Provider};
     #[test]
@@ -182,7 +206,10 @@ mod tests {
         let start = std::time::Instant::now();
         let text = run(&speech, true, wav).await.unwrap();
         println!("{} elapsed {:?}", speech.model, start.elapsed());
-        assert!(text.to_lowercase().contains("wednesday"));
+        assert!(
+            preserves_meeting(&text),
+            "unexpected test transcription: {text}"
+        );
         let start = std::time::Instant::now();
         let mut stage = Stage::new(Provider::Local, false);
         let key = std::env::var("KOEJI_TEST_REWRITER").unwrap_or_else(|_| "openwhispr".into());
@@ -195,12 +222,9 @@ mod tests {
             .await
             .unwrap();
         println!("{label} elapsed {:?}", start.elapsed());
-        let cleaned = cleaned.to_lowercase();
         assert!(
-            cleaned.contains("wednesday")
-                && cleaned.contains("meeting")
-                && cleaned.contains("morning")
-                && (cleaned.contains("10") || cleaned.contains("ten"))
+            preserves_meeting(&cleaned),
+            "unexpected test rewrite: {cleaned}"
         );
     }
 }

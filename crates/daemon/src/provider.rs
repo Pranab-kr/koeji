@@ -33,7 +33,7 @@ fn masked(key: &str) -> String {
     format!("{}••••••", key.chars().take(2).collect::<String>())
 }
 
-// Return only display metadata to the webview. Environment overrides stay read-only.
+// Return only display metadata to the dashboard. Environment overrides stay read-only.
 pub fn credentials() -> serde_json::Value {
     let mut result = json!({});
     for name in SERVICES {

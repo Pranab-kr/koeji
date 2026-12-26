@@ -1,7 +1,4 @@
 /target/
-/crates/ui/gen/
-/crates/ui/node_modules/
-/crates/ui/dist/
 /dist/
 .env
 .env.*

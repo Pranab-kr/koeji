@@ -7,17 +7,25 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: npm ci --prefix crates/ui
-      - run: npm test --prefix crates/ui
+      - uses: Swatinem/rust-cache@v2
       - run: rustup component add rustfmt clippy
       - run: cargo fmt --all -- --check
+      # Sherpa treats an existing lib directory as a complete install, even
+      # when rust-cache pruned the import library. Reset both caches together.
+      - name: Refresh Sherpa native libraries
+        run: |
+          if (Test-Path target/sherpa-onnx-prebuilt) {
+            Remove-Item -Recurse -Force target/sherpa-onnx-prebuilt
+          }
+          cargo clean -p sherpa-onnx-sys
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
+      # whisper-rs-sys does not track GGML_NATIVE changes in Cargo's build cache.
+      # Re-run Sherpa's release build script to copy the runtime DLLs into
+      # target/release even when the release fingerprint was restored.
+      - run: cargo clean --release -p whisper-rs-sys -p sherpa-onnx-sys
       - run: cargo build --locked --workspace --release
-      - run: python scripts/build-windows.py
+      - run: cargo run --locked --release -p xtask -- package windows
       - uses: actions/upload-artifact@v4
         with:
           name: koeji-windows-x86_64

@@ -1,124 +1,196 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod dashboard;
 mod desktop;
 mod installer;
 mod settings;
+mod shortcuts;
 mod system;
+mod tray;
+use gpui::{App, AppContext, Bounds, QuitMode, WindowBounds, WindowOptions, px, size};
 use koeji_core::{Command, ipc};
-use serde_json::{Value, json};
 use std::{
+    cell::RefCell,
     process::ExitCode,
+    rc::Rc,
     sync::{
-        Mutex,
+        Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
-};
-use tauri::{
-    AppHandle, Manager, RunEvent, WebviewWindow, WebviewWindowBuilder,
-    menu::MenuBuilder,
-    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
-#[derive(Default)]
-struct Notice(Mutex<String>);
-
-#[derive(Default)]
-struct Opening(AtomicBool);
-
-struct OpeningGuard(AppHandle);
-impl Drop for OpeningGuard {
-    fn drop(&mut self) {
-        self.0.state::<Opening>().0.store(false, Ordering::Release);
-    }
+type Sender = async_channel::Sender<Event>;
+enum Event {
+    Open,
+    Control(Command),
+    Error(String),
+    Exit,
 }
 
-fn focus(window: &WebviewWindow) {
-    let _ = window.unminimize();
-    let _ = window.show();
-    let _ = window.set_focus();
+#[derive(Clone)]
+struct Session {
+    tx: Sender,
+    wake: async_channel::Sender<()>,
+    updates: async_channel::Receiver<()>,
+    binding: Rc<RefCell<shortcuts::Binding>>,
+    capturing: Arc<AtomicBool>,
+    notice: Rc<RefCell<String>>,
+    simulated: bool,
 }
 
-fn open(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        focus(&w);
-        return;
+fn block_on<F: std::future::Future>(f: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(f)
+}
+
+// A second launch only requests activation. No command or user data is exchanged.
+fn first_instance(tx: Sender) -> std::io::Result<bool> {
+    use interprocess::local_socket::{GenericNamespaced, ListenerOptions, Stream, prelude::*};
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hash = DefaultHasher::new();
+    std::env::var_os(if cfg!(windows) {
+        "LOCALAPPDATA"
+    } else {
+        "XDG_RUNTIME_DIR"
+    })
+    .hash(&mut hash);
+    let socket = format!("app.koeji.dashboard.{}", hash.finish());
+    let name = socket.to_ns_name::<GenericNamespaced>()?;
+    if Stream::connect(name.clone()).is_ok() {
+        return Ok(false);
     }
-    if app
-        .state::<Opening>()
-        .0
-        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-        .is_err()
-    {
-        return;
-    }
-    let app = app.clone();
-    // Create the WebView2 window off the event loop thread to avoid a Windows deadlock.
-    tauri::async_runtime::spawn_blocking(move || {
-        let _guard = OpeningGuard(app.clone());
-        let Some(config) = app.config().app.windows.first().cloned() else {
-            return;
-        };
-        for attempt in 0..2 {
-            if let Some(w) = app.get_webview_window("main") {
-                focus(&w);
-                return;
-            }
-            if let Ok(builder) = WebviewWindowBuilder::from_config(&app, &config)
-                && let Ok(w) = builder.build()
-            {
-                focus(&w);
-                return;
-            }
-            if attempt == 0 {
-                std::thread::sleep(Duration::from_millis(250));
+    let listener = ListenerOptions::new().name(name).create_sync()?;
+    std::thread::spawn(move || {
+        for conn in listener.incoming() {
+            if conn.is_err() || tx.try_send(Event::Open).is_err() {
+                break;
             }
         }
     });
+    Ok(true)
 }
-fn dispatch(app: &AppHandle, id: &str) {
-    if id == "open" {
-        open(app);
+
+fn open(session: Session, cx: &mut App) {
+    if let Some(window) = cx.windows().first().copied() {
+        let _ = window.update(cx, |_, w, _| w.activate_window());
         return;
     }
-    if let Some(cmd) = Command::parse(id) {
-        let app = app.clone();
-        std::thread::spawn(move || {
-            let result = ipc::send(cmd);
-            if cmd == Command::Quit && (result.is_ok() || ipc::send(Command::Status).is_err()) {
-                app.exit(0);
-            }
+    let bounds = Bounds::centered(None, size(px(1040.), px(740.)), cx);
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        window_min_size: Some(size(px(780.), px(560.))),
+        app_id: Some("app.koeji.desktop".into()),
+        icon: Some(Arc::new(tray::icon())),
+        ..Default::default()
+    };
+    let opening = cx.open_window(options, move |window, cx| {
+        window.set_window_title("Koeji");
+        let view = cx.new(|cx| dashboard::Dashboard::new(session, window, cx));
+        cx.new(|cx| gpui_component::Root::new(view, window, cx))
+    });
+    cx.spawn(async move |cx| {
+        if let Err(e) = opening.await {
+            eprintln!("Cannot open dashboard: {e}");
+            cx.update(|cx| cx.quit());
+        }
+    })
+    .detach();
+}
+
+fn launch(args: Vec<String>) -> std::io::Result<()> {
+    let (tx, rx) = async_channel::unbounded();
+    if !first_instance(tx.clone())? {
+        return Ok(());
+    }
+    gpui_platform::application()
+        .with_quit_mode(QuitMode::Explicit)
+        .with_assets(gpui_kit_assets::AllAssets)
+        .run(move |cx| {
+            gpui_component::init(cx);
+            let (wake, updates) = async_channel::bounded(1);
+            let session = Session {
+                wake,
+                updates,
+                tx: tx.clone(),
+                binding: Rc::new(RefCell::new(shortcuts::Binding::new(&args))),
+                capturing: Arc::default(),
+                notice: Rc::default(),
+                simulated: args.iter().any(|a| a == "--simulate"),
+            };
+            let capture = session.capturing.clone();
+            let hotkey = tx.clone();
+            global_hotkey::GlobalHotKeyEvent::set_event_handler(Some(
+                move |e: global_hotkey::GlobalHotKeyEvent| {
+                    if e.state == global_hotkey::HotKeyState::Pressed
+                        && !capture.load(Ordering::Acquire)
+                    {
+                        let _ = hotkey.try_send(Event::Control(Command::Toggle));
+                    }
+                },
+            ));
+            let tray = tray::start(tx.clone());
+            open(session.clone(), cx);
+            std::thread::spawn(move || {
+                if ipc::send(Command::Status).is_err() {
+                    let _ = tx.try_send(match koeji_daemon::run(args, false) {
+                        Ok(()) => Event::Exit,
+                        Err(e) => Event::Error(e.to_string()),
+                    });
+                }
+            });
+            cx.spawn(async move |cx| {
+                let _tray = tray;
+                while let Ok(event) = rx.recv().await {
+                    match event {
+                        Event::Open => cx.update(|cx| open(session.clone(), cx)),
+                        Event::Exit => {
+                            cx.update(|cx| cx.quit());
+                            break;
+                        }
+                        Event::Error(e) => {
+                            *session.notice.borrow_mut() = e;
+                            cx.update(|cx| open(session.clone(), cx));
+                        }
+                        Event::Control(cmd) => {
+                            let result = cx
+                                .background_executor()
+                                .spawn(async move { ipc::send(cmd) })
+                                .await;
+                            if cmd == Command::Quit {
+                                cx.update(|cx| cx.quit());
+                                break;
+                            }
+                            if let Err(e) = result {
+                                *session.notice.borrow_mut() = e.to_string();
+                            }
+                            let _ = session.wake.try_send(());
+                        }
+                    }
+                }
+            })
+            .detach();
         });
-    }
+    Ok(())
 }
-#[tauri::command]
-async fn control(action: String, app: AppHandle) -> Result<Value, String> {
-    let cmd = Command::parse(&action).ok_or("Unknown action")?;
-    if cmd == Command::Quit {
-        dispatch(&app, "quit");
-        return Ok(Value::Null);
-    }
-    let notice = app.state::<Notice>().0.lock().unwrap().clone();
-    let binding = app.state::<shortcuts::Binding>().description();
-    let s = tauri::async_runtime::spawn_blocking(move || ipc::send(cmd))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| {
-            if notice.is_empty() {
-                e.to_string()
-            } else {
-                notice.clone()
-            }
-        })?;
-    Ok(
-        json!({"label":s.state.label(),"state":format!("{:?}",s.state),"busy":s.state.busy(),"level":s.level,"sim":s.simulated,"notice":notice,"binding":binding}),
-    )
-}
-
-mod shortcuts;
-
 fn main() -> ExitCode {
     let mut args: Vec<_> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
+        Some("--setup") => {
+            let names: Vec<_> = args[1..].iter().map(String::as_str).collect();
+            if names.is_empty() {
+                eprintln!("Choose whisper, parakeet, openwhispr, speakoflow or qwen");
+                return ExitCode::FAILURE;
+            }
+            return match block_on(installer::setup(&names, |s| println!("{s}"))) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("{e}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
         Some("--pill") => {
             desktop::run();
             return ExitCode::SUCCESS;
@@ -138,91 +210,11 @@ fn main() -> ExitCode {
         Some(s) if !s.starts_with("--") => return koeji_cli::run(),
         _ => {}
     }
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| open(app)))
-        .manage(Notice::default())
-        .manage(Opening::default())
-        .manage(shortcuts::Binding::default())
-        .invoke_handler(tauri::generate_handler![
-            control,
-            settings::load,
-            settings::save,
-            settings::history,
-            settings::preview_rules,
-            settings::remove_key,
-            settings::save_rules,
-            shortcuts::capture_shortcut,
-            shortcuts::set_shortcut,
-            system::diagnostics,
-            system::open_guide,
-            settings::models
-        ])
-        .on_window_event(|window, event| match event {
-            tauri::WindowEvent::CloseRequested { api, .. } => {
-                shortcuts::capture_shortcut(window.app_handle().clone(), false);
-                if installer::active() {
-                    api.prevent_close();
-                    let _ = window.hide();
-                }
-            }
-            tauri::WindowEvent::Destroyed => {
-                shortcuts::capture_shortcut(window.app_handle().clone(), false);
-            }
-            _ => {}
-        })
-        .setup(move |app| {
-            let menu = MenuBuilder::new(app)
-                .text("open", "Open Koeji")
-                .separator()
-                .text("toggle", "Start / stop dictation")
-                .text("cancel", "Cancel dictation")
-                .text("copy-last", "Copy last transcript")
-                .separator()
-                .text("quit", "Quit Koeji")
-                .build()?;
-            TrayIconBuilder::new()
-                .icon(app.default_window_icon().unwrap().clone())
-                .tooltip("Koeji")
-                .menu(&menu)
-                .show_menu_on_left_click(false)
-                .on_menu_event(|app, event| dispatch(app, event.id().as_ref()))
-                .on_tray_icon_event(|tray, event| {
-                    if matches!(
-                        event,
-                        TrayIconEvent::Click {
-                            button: MouseButton::Left,
-                            button_state: MouseButtonState::Up,
-                            ..
-                        }
-                    ) {
-                        open(tray.app_handle())
-                    }
-                })
-                .build(app)?;
-            shortcuts::setup(app, &args)?;
-            let handle = app.handle().clone();
-            std::thread::spawn(move || {
-                if ipc::send(Command::Status).is_ok() {
-                    return;
-                }
-                match koeji_daemon::run(args, false) {
-                    Ok(()) => handle.exit(0),
-                    Err(e) => {
-                        *handle.state::<Notice>().0.lock().unwrap() = e.to_string();
-                        open(&handle);
-                    }
-                }
-            });
-            Ok(())
-        })
-        .build(tauri::generate_context!())
-        .expect("Cannot launch Koeji")
-        .run(|_app, event| {
-            if let RunEvent::ExitRequested { api, code, .. } = event
-                && code.is_none()
-            {
-                api.prevent_exit();
-            }
-        });
-    ExitCode::SUCCESS
+    match launch(args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
 }

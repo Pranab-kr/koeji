@@ -7,20 +7,36 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: npm ci --prefix crates/ui
-      - run: npm test --prefix crates/ui
+      - uses: Swatinem/rust-cache@v2
       - run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libasound2-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libxcb1-dev libx11-xcb-dev libvulkan-dev mesa-vulkan-drivers xvfb xauth openbox xdotool xclip x11-utils python3-tk
+          sudo apt-get install -y cmake clang libclang-dev libasound2-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libxcb1-dev libx11-xcb-dev libvulkan-dev mesa-vulkan-drivers xvfb xauth openbox xdotool xclip x11-utils
       - run: rustup component add clippy
       - run: cargo clippy --workspace --locked --all-targets -- -D warnings
       - run: cargo test --locked --workspace
+      # whisper-rs-sys does not track GGML_NATIVE changes in Cargo's build cache.
+      - run: cargo clean --release -p whisper-rs-sys
       - run: cargo build --locked --workspace --release
-      - run: KOEJI_BIN_DIR=target/release xvfb-run -a /usr/bin/python3 scripts/x11-smoke.py
-      - run: python3 scripts/build-linux.py
+      - run: cargo build --locked --release -p koeji --example smoke
+      - run: KOEJI_BIN_DIR=target/release xvfb-run -a target/release/examples/smoke --simulate
+      - run: cargo run --locked --release -p xtask -- package linux
+      - name: Verify packaged offline dictation with real models
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[test-models]')
+        env:
+          KOEJI_BIN_DIR: ${{ runner.temp }}/koeji-release
+          KOEJI_LOCAL_DIR: ${{ runner.temp }}/koeji-models
+          KOEJI_TEST_WAV: ${{ runner.temp }}/meeting.wav
+        run: |
+          sudo apt-get install -y espeak-ng
+          mkdir -p "$KOEJI_BIN_DIR"
+          tar -xzf dist/koeji-*-linux-x86_64.tar.gz -C "$KOEJI_BIN_DIR" --strip-components=1
+          espeak-ng -v en-us -s 126 -w "$KOEJI_TEST_WAV" 'Please schedule a meeting for Wednesday, at ten, in the morning.'
+          "$KOEJI_BIN_DIR/koeji" --setup whisper parakeet openwhispr speakoflow qwen
+          for rewriter in openwhispr speakoflow qwen; do
+            export KOEJI_TEST_REWRITER="$rewriter"
+            cargo test --locked --workspace local_round_trip -- --ignored --nocapture
+            KOEJI_TEST_PARAKEET=1 cargo test --locked --workspace local_round_trip -- --ignored --nocapture
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: koeji-linux-x86_64

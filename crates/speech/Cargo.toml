@@ -1,0 +1,22 @@
+[package]
+name = "koeji-speech"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+whisper-rs = "0.16"
+hound = "3.5"
+
+# The upstream Windows static archive uses /MT, while Whisper uses /MD.
+# The C API DLL keeps those C runtimes isolated.
+[target.'cfg(windows)'.dependencies]
+sherpa-onnx = { version = "=2.0.4", default-features = false, features = ["shared"] }
+
+[target.'cfg(not(windows))'.dependencies]
+sherpa-onnx = "=2.0.4"
+
+[dev-dependencies]
+cpal = "0.16"
+nnnoiseless = {version="0.5", default-features=false}

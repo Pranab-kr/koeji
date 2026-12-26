@@ -63,7 +63,7 @@ pub async fn run(args: Vec<String>, standalone: bool) -> Result<(), Box<dyn std:
             }
             "--help" => {
                 println!(
-                    "koeji {}[--local whisper|parakeet] [--rewriter qwen|openwhispr|speakoflow] [--mic NAME] [--model ID] [--clean] [--clean-model ID] [--simulate]\n--list-mics | --set-key [Groq|OpenAI|Gemini|Audio|Rewrite]",
+                    "koeji {}[--local whisper|parakeet] [--rewriter qwen|openwhispr|speakoflow] [--mic NAME] [--model ID] [--clean] [--clean-model ID] [--simulate]\n--setup whisper|parakeet|openwhispr|speakoflow|qwen ... | --list-mics | --set-key [Groq|OpenAI|Gemini|Audio|Rewrite]",
                     if cfg!(windows) {
                         "[--hotkey Ctrl+Alt+K] "
                     } else {
