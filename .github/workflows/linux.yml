@@ -14,6 +14,8 @@ jobs:
       - run: rustup component add clippy
       - run: cargo clippy --workspace --locked --all-targets -- -D warnings
       - run: cargo test --locked --workspace
+      # whisper-rs-sys does not track GGML_NATIVE changes in Cargo's build cache.
+      - run: cargo clean --release -p whisper-rs-sys
       - run: cargo build --locked --workspace --release
       - run: cargo build --locked --release -p koeji --example smoke
       - run: KOEJI_BIN_DIR=target/release xvfb-run -a target/release/examples/smoke --simulate

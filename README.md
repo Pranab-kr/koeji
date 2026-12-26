@@ -28,7 +28,7 @@ Run `koeji --simulate` with the app closed to try the interface without a microp
 
 ## Local Models & Offline Dictation
 
-On Windows x64 and Linux x86_64, choose **Local** in **Settings → Transcription** or **Settings → Rewrite**. Raw skips rewriting. Choose Clean for OpenWhispr or SpeakoFlow, or use Qwen for editable prompts. For fully offline dictation, use local transcription with Raw or a local rewrite model.
+The x86_64 builds target CPUs with AVX2, FMA and F16C for local inference. On Windows x64 and Linux x86_64, choose **Local** in **Settings → Transcription** or **Settings → Rewrite**. Raw skips rewriting. Choose Clean for OpenWhispr or SpeakoFlow, or use Qwen for editable prompts. For fully offline dictation, use local transcription with Raw or a local rewrite model.
 
 The first save downloads the selected files from Hugging Face. Progress appears in Settings. If installation fails, the previous profile stays active. Resolve the displayed issue and click **Retry**. Existing verified files are reused. Save again to check or repair an installation.
 

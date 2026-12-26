@@ -6,3 +6,6 @@ rustflags = ["-C", "target-feature=+crt-static"]
 [env]
 # llama-cpp-sys selects the MSVC runtime independently of Rust's target flags.
 LLAMA_STATIC_CRT = "1"
+# whisper-rs-sys otherwise tunes GGML to the build machine, including AVX-512
+# on some CI hosts. Use the portable x86_64 GGML defaults (AVX2/FMA/F16C).
+GGML_NATIVE = "OFF"
