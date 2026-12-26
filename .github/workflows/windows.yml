@@ -21,7 +21,9 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
       # whisper-rs-sys does not track GGML_NATIVE changes in Cargo's build cache.
-      - run: cargo clean --release -p whisper-rs-sys
+      # Re-run Sherpa's release build script to copy the runtime DLLs into
+      # target/release even when the release fingerprint was restored.
+      - run: cargo clean --release -p whisper-rs-sys -p sherpa-onnx-sys
       - run: cargo build --locked --workspace --release
       - run: cargo run --locked --release -p xtask -- package windows
       - uses: actions/upload-artifact@v4
