@@ -10,6 +10,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: rustup component add rustfmt clippy
       - run: cargo fmt --all -- --check
+      # rust-cache can restore the build-script fingerprint without Sherpa's
+      # import library or DLLs. Re-run its installer for both profiles.
+      - run: cargo clean -p sherpa-onnx-sys
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
       # whisper-rs-sys does not track GGML_NATIVE changes in Cargo's build cache.
