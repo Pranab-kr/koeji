@@ -1,5 +1,15 @@
 name: Linux
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+    tags: ['**']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      test_models:
+        description: Test all six offline model combinations
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -13,8 +23,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     steps:
-      - &checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
       - &cache
         uses: Swatinem/rust-cache@v2
         with:
@@ -32,10 +41,23 @@ jobs:
   check:
     runs-on: ubuntu-24.04
     steps:
-      - *checkout
+      # The PR merge commit's second parent is the submitted commit.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Read model test opt-in from the PR head
+        id: models
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          message=$(git log -1 --format=%B "$PR_HEAD")
+          if [[ "$message" == *'[test-models]'* ]]; then
+            echo "requested=true" >> "$GITHUB_OUTPUT"
+          fi
       - *cache
       - *dependencies
-      - if: github.event_name == 'push'
+      - if: github.event_name != 'pull_request'
         run: *verify
       # whisper-rs-sys does not track GGML_NATIVE changes in Cargo's build cache.
       - run: cargo clean --release -p whisper-rs-sys
@@ -44,7 +66,9 @@ jobs:
       - run: KOEJI_BIN_DIR=target/release xvfb-run -a target/release/examples/smoke --simulate
       - run: target/release/xtask package linux
       - name: Verify packaged offline dictation with real models
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[test-models]')
+        if: >-
+          inputs.test_models || steps.models.outputs.requested == 'true' ||
+          (github.event_name == 'push' && contains(github.event.head_commit.message, '[test-models]'))
         env:
           KOEJI_BIN_DIR: ${{ runner.temp }}/koeji-release
           KOEJI_LOCAL_DIR: ${{ runner.temp }}/koeji-models

@@ -1,5 +1,10 @@
 name: Windows
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+    tags: ['**']
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -44,7 +49,7 @@ jobs:
       - *checkout
       - *cache
       - *sherpa
-      - if: github.event_name == 'push'
+      - if: github.event_name != 'pull_request'
         run: *verify
       # whisper-rs-sys does not track GGML_NATIVE changes in Cargo's build cache.
       # Re-run Sherpa's release build script to copy the runtime DLLs into
