@@ -12,6 +12,7 @@ jobs:
       - &checkout
         uses: actions/checkout@v4
       - &cache
+        id: rust
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: check
@@ -33,8 +34,10 @@ jobs:
       - *dependencies
       - if: github.event_name == 'push' && github.ref_type != 'tag'
         run: *verify
-      # whisper-rs-sys does not track GGML_NATIVE changes in Cargo's build cache.
-      - run: cargo clean --release -p whisper-rs-sys
+      # Only an exact cache key covers .cargo/config.toml (GGML_NATIVE).
+      # Cargo alone misses flag changes on a fallback restore.
+      - if: steps.rust.outputs.cache-hit != 'true'
+        run: cargo clean --release -p whisper-rs-sys
       - run: cargo build --locked --workspace --release
       - run: cargo build --locked --release -p koeji --example smoke
       - run: KOEJI_BIN_DIR=target/release xvfb-run -a target/release/examples/smoke --simulate
