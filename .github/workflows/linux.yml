@@ -25,12 +25,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - &cache
+        id: rust
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: check
           save-if: ${{ github.event_name == 'push' && github.ref_type != 'tag' }}
       - &dependencies
         run: |
+          # Sherpa treats even an empty lib directory left by rust-cache as complete.
+          rm -rf target/sherpa-onnx-prebuilt
           sudo apt-get update
           sudo apt-get install -y cmake clang libclang-dev libasound2-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libxcb1-dev libx11-xcb-dev libvulkan-dev mesa-vulkan-drivers xvfb xauth openbox xdotool xclip x11-utils
       - run: &verify |
@@ -59,8 +62,10 @@ jobs:
       - *dependencies
       - if: github.event_name != 'pull_request'
         run: *verify
-      # whisper-rs-sys does not track GGML_NATIVE changes in Cargo's build cache.
-      - run: cargo clean --release -p whisper-rs-sys
+      # Only an exact cache key covers .cargo/config.toml (GGML_NATIVE).
+      # Cargo alone misses flag changes on a fallback restore.
+      - if: steps.rust.outputs.cache-hit != 'true'
+        run: cargo clean --release -p whisper-rs-sys
       # Resolve features once. Building the editor separately recompiles GPUI.
       - run: cargo build --locked --workspace --release --bins --example smoke
       - run: KOEJI_BIN_DIR=target/release xvfb-run -a target/release/examples/smoke --simulate

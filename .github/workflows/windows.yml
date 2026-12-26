@@ -21,6 +21,7 @@ jobs:
       - &checkout
         uses: actions/checkout@v4
       - &cache
+        id: rust
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: check
@@ -51,10 +52,13 @@ jobs:
       - *sherpa
       - if: github.event_name != 'pull_request'
         run: *verify
-      # whisper-rs-sys does not track GGML_NATIVE changes in Cargo's build cache.
+      # Only an exact cache key covers .cargo/config.toml (GGML_NATIVE).
+      # Cargo alone misses flag changes on a fallback restore.
+      - if: steps.rust.outputs.cache-hit != 'true'
+        run: cargo clean --release -p whisper-rs-sys
       # Re-run Sherpa's release build script to copy the runtime DLLs into
       # target/release even when the release fingerprint was restored.
-      - run: cargo clean --release -p whisper-rs-sys -p sherpa-onnx-sys
+      - run: cargo clean --release -p sherpa-onnx-sys
       - run: cargo build --locked --workspace --release
       - run: cargo run --locked --release -p xtask -- package windows
       - uses: actions/upload-artifact@v4
