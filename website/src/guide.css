@@ -223,6 +223,10 @@ footer a:hover { color: #147654 }
   footer { flex-wrap: wrap; gap: 20px; font-size: 14px }
   footer .brand { width: 100%; margin: 0 }
 }
-@media (max-width: 480px) {
-  .command { margin-left: -48px; padding-left: 12px; gap: 6px }
+@media (max-width: 540px) {
+  .steps li { padding-left: 0; margin-bottom: 30px }
+  .steps li::before { width: 32px; height: 32px; top: 0; font-size: 14px }
+  .steps h3 { padding-left: 44px; min-height: 32px; display: flex; align-items: center }
+  .step-head { gap: 12px 14px }
+  .command { padding-left: 12px; gap: 6px }
 }

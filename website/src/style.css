@@ -207,7 +207,7 @@ em { color: var(--accent) }
   letter-spacing: -.018em;
 }
 .paper span::after { content: ''; display: inline-block; width: 2px; height: 1.12em; margin-left: 3px; background: #167459; vertical-align: -.17em; animation: blink 1.35s steps(2,end) infinite }
-.paper button { color: #52635f; display: grid; place-items: center; padding: 6px; margin: -5px }
+.paper button { flex-shrink: 0; color: #52635f; display: grid; place-items: center; padding: 6px; margin: -5px }
 .paper[data-cleaned] { animation: appear .32s ease-out }
 .paper button:hover { color: #008058 }
 @keyframes breathe { from { transform: scaleY(.65) } to { transform: scaleY(1.05) } }
@@ -259,7 +259,7 @@ em { color: var(--accent) }
   .mic { width: 30px; height: 30px }
   .wave { gap: 2px }
   .wave i { width: 2px }
-  .paper { max-width: 87%; font-size: 15px; text-wrap: balance; padding: 11px 13px; gap: 6px }
+  .paper { max-width: 94%; font-size: clamp(13px, 3.45vw, 15px); text-align: left; padding: 10px 12px; gap: 8px }
   .download-menu { margin-left: -90px }
   .close .download-menu { margin-left: -140px }
   .actions:has(.primary a) .download-menu { margin-left: -114px }
