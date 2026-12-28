@@ -50,7 +50,7 @@ export const downloads = {
   windows: `${packageBase}-windows-x86_64-setup.exe`,
   portable: `${packageBase}-windows-x86_64.zip`,
   linux: `${packageBase}-linux-x86_64.tar.zst`,
-  arch: `${packageBase}-7-x86_64.pkg.tar.zst`,
+  arch: `${packageBase}-8-x86_64.pkg.tar.zst`,
   checksums: `${assets}/SHA256SUMS`,
   release: `${releases}/tag/${version}`,
 } as const

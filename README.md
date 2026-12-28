@@ -13,7 +13,7 @@ Download [Koeji v0.1.0](https://github.com/Pranab-kr/koeji/releases/tag/v0.1.0) 
 | Windows x64 | [Setup.exe](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/koeji-0.1.0-windows-x86_64-setup.exe) | Run the installer, then open Koeji from Start. |
 | Windows x64 portable | [ZIP](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/koeji-0.1.0-windows-x86_64.zip) | Extract the entire archive into a new folder and run `koeji.exe`. Keep all five executables together. |
 | Linux x86_64 | [Portable archive](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/koeji-0.1.0-linux-x86_64.tar.zst) | Extract with `tar --zstd -xf koeji-0.1.0-linux-x86_64.tar.zst`. Open the extracted folder and run `./koeji`. |
-| Arch Linux x86_64 | [Native package](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/koeji-0.1.0-7-x86_64.pkg.tar.zst) | Run `sudo pacman -U ./koeji-0.1.0-7-x86_64.pkg.tar.zst`, then `koeji`. |
+| Arch Linux x86_64 | [Native package](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/koeji-0.1.0-8-x86_64.pkg.tar.zst) | Run `sudo pacman -U ./koeji-0.1.0-8-x86_64.pkg.tar.zst`, then `koeji`. |
 
 Windows builds are unsigned and require the Microsoft Visual C++ x64 runtime. Verify downloads against the release’s [SHA256SUMS](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/SHA256SUMS). See the [upgrade and recovery guide](RELEASE.md) and [Linux desktop setup](https://github.com/Pranab-kr/koeji/blob/v0.1.0/docs/LINUX.md).
 
