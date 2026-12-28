@@ -1,6 +1,6 @@
 import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowUpRight, ChevronRight, Menu, X } from 'lucide-react'
+import { ArrowUpRight, Menu, X } from 'lucide-react'
 import { FaGithub } from 'react-icons/fa6'
 import icon from '../../crates/ui/icon.svg'
 import { downloads, version } from './platform'
@@ -74,9 +74,9 @@ function App() {
           <Header />
           <div className="intro">
             <a className="version" href={downloads.release}>
-              <i />
-              Koeji {version} is here
-              <ChevronRight size={14} />
+              <span>{version}</span>
+              Release notes
+              <ArrowUpRight size={14} />
             </a>
             <h1>
               Speak naturally.
