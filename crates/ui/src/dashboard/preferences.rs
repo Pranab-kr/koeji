@@ -164,6 +164,10 @@ impl Dashboard {
                 *self.stage_mut() = next;
                 if self.tab == 2 {
                     self.draft.profile.set_mode(self.draft.profile.mode);
+                } else if self.session.setup_pending.get() {
+                    // Changing transcription starts a new provider choice for step three.
+                    self.draft.profile.set_mode(Mode::Raw);
+                    self.keys[1].clear();
                 }
                 self.keys[self.tab - 1].clear();
                 self.lookup(false, w, cx);
@@ -204,6 +208,16 @@ impl Dashboard {
         self.fetch(force, w, cx);
     }
 
+    fn shares_transcription_key(&self) -> bool {
+        self.session.setup_pending.get()
+            && self.tab == 2
+            && self.stage().provider == self.draft.profile.audio.provider
+            && matches!(
+                self.stage().provider,
+                Provider::Groq | Provider::OpenAI | Provider::Gemini
+            )
+    }
+
     fn fetch(&mut self, force: bool, w: &mut Window, cx: &mut Cx) {
         self.lookup_id += 1;
         self.catalog.clear();
@@ -222,10 +236,17 @@ impl Dashboard {
         let saved = stage.provider != Provider::Compatible
             || (self.saved_stage().provider == stage.provider
                 && self.saved_stage().endpoint == stage.endpoint);
-        let key = self.keys[self.tab - 1].clone();
+        let key = self.keys[if self.shares_transcription_key() {
+            0
+        } else {
+            self.tab - 1
+        }]
+        .clone();
         if !force
             && key.trim().is_empty()
-            && (!saved || (info["env"].is_null() && info["saved"].is_null()))
+            && (self.session.setup_pending.get()
+                || !saved
+                || (info["env"].is_null() && info["saved"].is_null()))
         {
             return;
         }
@@ -317,42 +338,7 @@ impl Dashboard {
         card = match self.tab {
             0 => card.child(self.recording(w, cx)),
             1 => card.child(self.provider_fields(w, cx)),
-            2 => {
-                let profile = self.draft.profile.clone();
-                let choices = MODES
-                    .iter()
-                    .map(|mode| {
-                        let name = format!("{mode:?}");
-                        Choice::new(name.clone(), name, "pencil")
-                    })
-                    .collect();
-                let style = self.picker(
-                    "Rewrite style",
-                    format!("{:?}", profile.mode),
-                    choices,
-                    w,
-                    cx,
-                );
-                card = card.child(style);
-                if profile.mode == Mode::Raw {
-                    card.child(p.small(
-                        "Keep the original transcription and vocabulary replacements. No rewrite model is used.",
-                    ))
-                } else {
-                    card = card.child(self.provider_fields(w, cx));
-                    if !profile.rewrite.specialist() {
-                        let prompt = profile.prompt().unwrap_or_default().into();
-                        let input = self.area("Instructions", prompt, w, cx);
-                        card = card.child(
-                            column()
-                                .gap(px(7.))
-                                .child(title("Instructions", 14.))
-                                .child(input),
-                        );
-                    }
-                    card
-                }
-            }
+            2 => card.child(self.rewrite_fields(w, cx)),
             4 => card.child(self.models(w, cx)),
             _ => {
                 let days = [7, 30, 90, 365]
@@ -387,6 +373,55 @@ impl Dashboard {
                 .child(Scrollbar::vertical(&self.scroll)),
         );
         column().flex_initial().min_h_0().child(tabs).child(panel)
+    }
+
+    pub(super) fn rewrite_fields(&mut self, w: &mut Window, cx: &mut Cx) -> Div {
+        let p = self.palette;
+        let setup = self.session.setup_pending.get();
+        let profile = self.draft.profile.clone();
+        let choices = MODES
+            .iter()
+            .map(|mode| {
+                let name = format!("{mode:?}");
+                let label = if setup {
+                    match mode {
+                        Mode::Raw => "Raw · Keep the original transcript",
+                        Mode::Clean => "Clean · Fix punctuation and remove false starts",
+                        Mode::Structured => "Structured · Organize notes and lists",
+                        Mode::Custom => "Custom · Write your own instructions",
+                    }
+                } else {
+                    &name
+                };
+                Choice::new(name.clone(), label, "pencil")
+            })
+            .collect();
+        let style = self.picker(
+            "Rewrite style",
+            format!("{:?}", profile.mode),
+            choices,
+            w,
+            cx,
+        );
+        let mut card = column().gap(px(19.)).child(style);
+        if profile.mode == Mode::Raw {
+            card.child(p.small(
+                "Keep the original transcription and vocabulary replacements. No rewrite model is used.",
+            ))
+        } else {
+            card = card.child(self.provider_fields(w, cx));
+            if !profile.rewrite.specialist() && (!setup || profile.mode == Mode::Custom) {
+                let prompt = profile.prompt().unwrap_or_default().into();
+                let input = self.area("Instructions", prompt, w, cx);
+                card = card.child(
+                    column()
+                        .gap(px(7.))
+                        .child(title("Instructions", 14.))
+                        .child(input),
+                );
+            }
+            card
+        }
     }
 
     fn models(&mut self, w: &mut Window, cx: &mut Cx) -> Div {
@@ -539,22 +574,27 @@ impl Dashboard {
         fields
     }
 
-    fn provider_fields(&mut self, w: &mut Window, cx: &mut Cx) -> Div {
+    pub(super) fn provider_fields(&mut self, w: &mut Window, cx: &mut Cx) -> Div {
         let p = self.palette;
+        let setup = self.session.setup_pending.get();
         let audio = self.tab == 1;
         let i = self.tab - 1;
         let stage = self.stage().clone();
-        let choices = PROVIDERS
-            .iter()
-            .map(|(id, label, icon)| Choice::new(format!("{id:?}"), *label, icon))
-            .collect();
-        let mut fields = column().gap(px(19.)).child(self.picker(
-            "Provider",
-            format!("{:?}", stage.provider),
-            choices,
-            w,
-            cx,
-        ));
+        let mut fields = column().gap(px(19.));
+        if !setup || !audio || stage.provider != Provider::Local {
+            let choices = PROVIDERS
+                .iter()
+                .filter(|(id, _, _)| !setup || !audio || *id != Provider::Local)
+                .map(|(id, label, icon)| Choice::new(format!("{id:?}"), *label, icon))
+                .collect();
+            fields = fields.child(self.picker(
+                "Provider",
+                format!("{:?}", stage.provider),
+                choices,
+                w,
+                cx,
+            ));
+        }
         if stage.provider == Provider::Local {
             let installed = self.config.installed.contains(&stage.model);
             let note = if installed {
@@ -603,14 +643,20 @@ impl Dashboard {
                                 .child(p.small(format!("{note} {task} runs on this device."))),
                         ),
                 )
-                .child(row().child(p.link(
-                    "Manage local models",
-                    "settings-2",
-                    cx,
-                    |s, w, cx| s.navigate(4, 4, w, cx),
-                )));
+                .when(!setup, |d| {
+                    d.child(row().child(p.link(
+                        "Manage local models",
+                        "settings-2",
+                        cx,
+                        |s, w, cx| s.navigate(4, 4, w, cx),
+                    )))
+                });
         }
         let service = provider::service(stage.provider, audio);
+        if setup && !audio {
+            fields = fields
+                .child(p.small("This provider receives the transcript and rewrite instructions."));
+        }
         let info = self.config.credentials[service].clone();
         let compatible = stage.provider == Provider::Compatible;
         let saved = !compatible
@@ -641,11 +687,13 @@ impl Dashboard {
             "Environment key in use. It overrides saved keys."
         } else if saved && !info["saved"].is_null() {
             "Saved on this device. Paste a new key to replace it."
+        } else if setup && compatible {
+            "Leave blank if your endpoint does not require a key."
         } else {
             "Keys are stored in your OS credential store when you save."
         };
         let heading = row().justify_between().child(title("API key", 14.)).when(
-            !info["saved"].is_null(),
+            !setup && !info["saved"].is_null(),
             |d| {
                 d.child(
                     p.link("Remove saved key", "trash-2", cx, move |s, w, cx| {
@@ -655,13 +703,17 @@ impl Dashboard {
                 )
             },
         );
-        fields = fields.child(
-            column()
-                .gap(px(7.))
-                .child(heading)
-                .child(self.field("API key", placeholder, self.keys[i].clone(), w, cx))
-                .child(p.small(note)),
-        );
+        if self.shares_transcription_key() {
+            fields = fields.child(p.small(format!("Using your {service} transcription key.")));
+        } else {
+            fields = fields.child(
+                column()
+                    .gap(px(7.))
+                    .child(heading)
+                    .child(self.field("API key", placeholder, self.keys[i].clone(), w, cx))
+                    .child(p.small(note)),
+            );
+        }
         let mut models = Vec::new();
         if !stage.model.is_empty() {
             models.push(Choice::new(&stage.model, &stage.model, "layers"));
@@ -703,20 +755,24 @@ impl Dashboard {
             ));
         }
         fields.child(model_box.child(p.small(if self.lookup_note.is_empty() {
-            "Paste a key to load models, or enter your own model ID.".into()
+            "Refresh to load models, or enter your own model ID.".into()
         } else {
             self.lookup_note.clone()
         })))
     }
 
-    pub(super) fn save_bar(&self, pad: f32, cx: &Cx) -> Div {
-        let p = self.palette;
+    pub(super) fn missing_models(&self) -> usize {
         let profile = &self.draft.profile;
-        let missing = [&profile.audio, &profile.rewrite]
+        [&profile.audio, &profile.rewrite]
             .into_iter()
             .take(if profile.mode == Mode::Raw { 1 } else { 2 })
             .filter(|s| s.provider == Provider::Local && !self.config.installed.contains(&s.model))
-            .count();
+            .count()
+    }
+
+    pub(super) fn save_bar(&self, pad: f32, cx: &Cx) -> Div {
+        let p = self.palette;
+        let missing = self.missing_models();
         let mut bar = column()
             .w_full()
             .max_w(px(990.))
@@ -778,6 +834,12 @@ impl Dashboard {
             stage.model = stage.model.trim().into();
             stage.endpoint = stage.endpoint.trim().into();
         }
+        if self.session.setup_pending.get()
+            && let Err(error) = settings::validate_setup(&profile, &keys, &self.config.credentials)
+        {
+            self.error = error;
+            return;
+        }
         self.error.clear();
         self.progress = "Saving settings…".into();
         let (tx, rx) = async_channel::unbounded();
@@ -813,7 +875,7 @@ impl Dashboard {
                     )
                 })
             },
-            move |s, result, _, cx| {
+            move |s, result, w, cx| {
                 s.progress.clear();
                 if sim != s.sim {
                     return;
@@ -827,14 +889,21 @@ impl Dashboard {
                         s.config.credentials = credentials;
                         s.config.installed = installed;
                         s.config.downloads = downloads;
-                        s.message("Settings saved", cx);
+                        if s.session.setup_pending.replace(false) {
+                            s.navigate(0, 0, w, cx);
+                            s.message("Setup complete", cx);
+                        } else {
+                            s.message("Settings saved", cx);
+                        }
                     }
                     Err(e) => {
                         s.error = e;
-                        s.message(
-                            "Could not save settings. Your selections are still available.",
-                            cx,
-                        );
+                        if !s.session.setup_pending.get() {
+                            s.message(
+                                "Could not save settings. Your selections are still available.",
+                                cx,
+                            );
+                        }
                     }
                 }
             },

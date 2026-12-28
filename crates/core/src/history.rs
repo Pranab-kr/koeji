@@ -84,6 +84,18 @@ impl History {
         self.0
             .pragma_query_value(None, "data_version", |r| r.get(0))
     }
+    pub fn needs_setup(&self) -> Result<bool> {
+        // The AUTOINCREMENT counter survives clearing or expiring all transcripts.
+        self.0.query_row(
+            "SELECT NOT EXISTS (
+                SELECT 1 FROM settings WHERE name IN (?1, 'model', 'clean_model', 'clean')
+             ) AND NOT EXISTS (
+                SELECT 1 FROM sqlite_sequence WHERE name = 'transcripts' AND seq > 0
+             )",
+            [crate::profile::KEY],
+            |row| row.get(0),
+        )
+    }
     pub fn get(&self, key: &str) -> Result<Option<String>> {
         self.0
             .query_row("SELECT value FROM settings WHERE name=?", [key], |r| {
@@ -219,6 +231,20 @@ impl History {
 }
 
 #[test]
+fn setup_is_only_for_unused_profiles() {
+    let fresh = || History::at(Path::new(":memory:"), now()).unwrap();
+    let db = fresh();
+    assert!(db.needs_setup().unwrap());
+    db.set("theme", "dark").unwrap();
+    assert!(db.needs_setup().unwrap());
+    for key in [crate::profile::KEY, "model", "clean_model", "clean"] {
+        let db = fresh();
+        db.set(key, "1").unwrap();
+        assert!(!db.needs_setup().unwrap());
+    }
+}
+
+#[test]
 fn calendar_days_use_local_midnight_and_final_text() {
     let db = History::at(Path::new(":memory:"), now()).unwrap();
     let date = NaiveDate::from_ymd_opt(2026, 5, 5).unwrap();
@@ -269,11 +295,13 @@ fn expiry_search_grid_clear_and_restart() {
     };
     let db = History::at(&dir, time).unwrap();
     assert_eq!(db.days().unwrap(), 30);
+    assert!(db.needs_setup().unwrap());
     db.add(row(), time - 30 * 86400 - 1).unwrap();
     db.add(row(), time - 30 * 86400).unwrap();
     let id = db.add(row(), time).unwrap();
     drop(db);
     let db = History::at(&dir, time).unwrap();
+    assert!(!db.needs_setup().unwrap());
     assert_eq!(db.search("café").unwrap().len(), 2);
     assert_eq!(db.search("FINAL").unwrap().len(), 2);
     assert_eq!(db.search("%").unwrap().len(), 0);
@@ -284,12 +312,14 @@ fn expiry_search_grid_clear_and_restart() {
     assert_eq!(db.search("").unwrap().len(), 1);
     db.delete(id).unwrap();
     assert!(db.last().unwrap().is_none());
+    assert!(!db.needs_setup().unwrap());
     db.add(row(), time).unwrap();
     db.set("shortcut", "Alt+J").unwrap();
     db.clear().unwrap();
     drop(db);
     let db = History::at(&dir, time).unwrap();
     assert_eq!(db.days().unwrap(), 7);
+    assert!(!db.needs_setup().unwrap());
     assert_eq!(db.get("shortcut").unwrap().as_deref(), Some("Alt+J"));
     assert!(db.search("").unwrap().is_empty() && db.last().unwrap().is_none());
     assert!(db.grid(today()).unwrap().iter().all(|d| d.words == 0));

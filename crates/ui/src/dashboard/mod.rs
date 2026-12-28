@@ -2,6 +2,7 @@ mod controls;
 mod dialogs;
 mod pages;
 mod preferences;
+mod setup;
 
 use super::{Event, Session, block_on, settings, shortcuts, system};
 use controls::*;
@@ -258,6 +259,9 @@ impl Dashboard {
                     Ok(config) => {
                         this.loaded = true;
                         this.config_error.clear();
+                        if !config.needs_setup {
+                            this.session.setup_pending.set(false);
+                        }
                         if let Some(theme) = &config.theme {
                             this.theme(theme == "dark", w, cx);
                         }
@@ -387,10 +391,8 @@ impl Dashboard {
         cx.write_to_clipboard(ClipboardItem::new_string(text));
         self.message("Copied", cx);
     }
-}
 
-impl Render for Dashboard {
-    fn render(&mut self, w: &mut Window, cx: &mut Cx) -> impl IntoElement {
+    fn pages(&mut self, w: &mut Window, cx: &mut Cx) -> Div {
         let p = self.palette;
         let width = f32::from(w.viewport_size().width);
         let compact = width <= 910.;
@@ -406,15 +408,9 @@ impl Render for Dashboard {
             .pt(px(31.))
             .pb(px(if self.page == 4 { 24. } else { 40. }));
         let notice = self.session.notice.borrow().clone();
-        for text in [&self.offline, &notice, &self.config_error] {
+        for text in [&self.offline, &notice] {
             if !text.is_empty() {
-                content = content.child(
-                    p.alert(text.clone())
-                        .mb(px(15.))
-                        .when(!self.config_error.is_empty(), |d| {
-                            d.child(p.button("Retry loading", "", cx, |s, w, cx| s.load(w, cx)))
-                        }),
-                );
+                content = content.child(p.alert(text.clone()).mb(px(15.)));
             }
         }
         if let Some(missing) = self.diagnostics["missing"]
@@ -444,17 +440,14 @@ impl Render for Dashboard {
                     .text_color(rgb(p.danger)),
                 )
             });
-        content = content.child(header);
-        if self.loaded {
-            content = content.child(match self.page {
-                0 => self.overview(compact, w, cx),
-                1 => self.history(w, cx),
-                2 => self.vocabulary(w, cx),
-                3 => self.insights(cx),
-                _ => self.preferences(w, cx),
-            });
-        }
-        let settings = self.page == 4 && self.loaded;
+        content = content.child(header).child(match self.page {
+            0 => self.overview(compact, w, cx),
+            1 => self.history(w, cx),
+            2 => self.vocabulary(w, cx),
+            3 => self.insights(cx),
+            _ => self.preferences(w, cx),
+        });
+        let settings = self.page == 4;
         // Keep the settings shell mounted when selecting tabs or saving.
         let content = if settings {
             content
@@ -490,6 +483,40 @@ impl Render for Dashboard {
                     .child(column().items_center().child(content)),
             )
         };
+        row()
+            .size_full()
+            .gap_0()
+            .child(self.sidebar(compact, cx))
+            .child(main)
+    }
+}
+
+impl Render for Dashboard {
+    fn render(&mut self, w: &mut Window, cx: &mut Cx) -> impl IntoElement {
+        let p = self.palette;
+        let body = if !self.loaded {
+            let loading = column()
+                .size_full()
+                .items_center()
+                .justify_center()
+                .gap(px(12.));
+            if self.config_error.is_empty() {
+                loading
+                    .child(gpui_component::spinner::Spinner::new())
+                    .child(p.small("Opening Koeji…"))
+            } else {
+                loading
+                    .child(p.alert(self.config_error.clone()))
+                    .child(p.button("Retry loading", "refresh-cw", cx, |s, w, cx| s.load(w, cx)))
+                    .child(p.link("Quit Koeji", "power", cx, |s, _, _| {
+                        s.command(Command::Quit)
+                    }))
+            }
+        } else if self.session.setup_pending.get() {
+            self.setup(w, cx)
+        } else {
+            self.pages(w, cx)
+        };
         let mut root = div()
             .size_full()
             .flex()
@@ -511,8 +538,7 @@ impl Render for Dashboard {
                 }
             }))
             .on_key_down(cx.listener(Self::key_down))
-            .child(self.sidebar(compact, cx))
-            .child(main);
+            .child(body);
         if let Some(modal) = self.modal.clone() {
             root = root.child(self.render_dialog(modal, w, cx));
         }

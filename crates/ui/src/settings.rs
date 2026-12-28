@@ -37,6 +37,7 @@ impl Default for Draft {
 }
 #[derive(Default)]
 pub struct Config {
+    pub needs_setup: bool,
     pub saved: Draft,
     pub credentials: Value,
     pub mics: Vec<String>,
@@ -70,6 +71,7 @@ pub fn load(sim: bool) -> Result<Config, String> {
         .map_err(err)?
         .unwrap_or_else(|| "[]".into());
     Ok(Config {
+        needs_setup: !sim && db.needs_setup().map_err(err)?,
         saved: Draft {
             profile: Profile::load(&db)?,
             mic: db.get("mic").map_err(err)?.unwrap_or_default(),
@@ -83,6 +85,58 @@ pub fn load(sim: bool) -> Result<Config, String> {
         rules: serde_json::from_str(&rules).map_err(err)?,
         theme: db.get("theme").map_err(err)?,
     })
+}
+
+fn validate_key(
+    provider: Provider,
+    audio: bool,
+    key: &str,
+    credentials: &Value,
+) -> Result<(), String> {
+    if matches!(provider, Provider::Local | Provider::Compatible) || !key.trim().is_empty() {
+        return Ok(());
+    }
+    let service = provider::service(provider, audio);
+    let info = &credentials[service];
+    if ["env", "saved"]
+        .iter()
+        .any(|&source| info[source].as_str().is_some_and(|mask| !mask.is_empty()))
+    {
+        return Ok(());
+    }
+    Err(format!("Enter your {service} API key to continue."))
+}
+
+pub fn validate_transcription(stage: &Stage, key: &str, credentials: &Value) -> Result<(), String> {
+    if stage.provider == Provider::Local && !stage.valid_local(true) {
+        return Err("Invalid local model".into());
+    }
+    stage.validate()?;
+    validate_key(stage.provider, true, key, credentials)
+}
+
+pub fn validate_setup(
+    profile: &Profile,
+    keys: &[String],
+    credentials: &Value,
+) -> Result<(), String> {
+    profile.validate()?;
+    let audio = keys.first().map_or("", |k| k.trim());
+    validate_key(profile.audio.provider, true, audio, credentials)?;
+    if profile.mode == profile::Mode::Raw {
+        return Ok(());
+    }
+    let provider = profile.rewrite.provider;
+    let rewrite = keys.get(1).map_or("", |k| k.trim());
+    if provider == profile.audio.provider
+        && !matches!(provider, Provider::Local | Provider::Compatible)
+    {
+        if !audio.is_empty() && !rewrite.is_empty() && audio != rewrite {
+            return Err("Use one key per provider".into());
+        }
+        return Ok(());
+    }
+    validate_key(provider, false, rewrite, credentials)
 }
 
 pub async fn save(
@@ -137,10 +191,11 @@ pub async fn save(
     for (name, key) in credentials {
         provider::save(name, key).map_err(err)?;
     }
-    db.set(profile::KEY, &serde_json::to_string(&profile).map_err(err)?)
-        .map_err(err)?;
     db.set("mic", &mic).map_err(err)?;
     db.retain(days, now()).map_err(err)?;
+    // A saved profile also marks first-launch setup complete.
+    db.set(profile::KEY, &serde_json::to_string(&profile).map_err(err)?)
+        .map_err(err)?;
     Ok(Draft { profile, mic, days })
 }
 
@@ -261,6 +316,75 @@ pub async fn models(
         return Err("No models returned".into());
     }
     Ok(models)
+}
+
+#[test]
+fn setup_requires_a_key_for_the_selected_cloud_provider() {
+    for provider in [Provider::Groq, Provider::OpenAI, Provider::Gemini] {
+        let stage = Stage::new(provider, true);
+        let service = provider::service(provider, true);
+        let unrelated = json!({"Audio": {"saved": "masked"}});
+        let error = validate_transcription(&stage, "  ", &unrelated).unwrap_err();
+        assert!(error.contains(service));
+        assert!(validate_transcription(&stage, "new-key", &Value::Null).is_ok());
+        for source in ["env", "saved"] {
+            let credentials = json!({(service): {(source): "masked"}});
+            assert!(validate_transcription(&stage, "", &credentials).is_ok());
+        }
+    }
+}
+
+#[test]
+fn setup_checks_models_and_endpoints_even_without_a_key() {
+    let mut local = Stage::new(Provider::Local, true);
+    assert!(validate_transcription(&local, "", &Value::Null).is_ok());
+    local.model = "unknown".into();
+    assert!(validate_transcription(&local, "", &Value::Null).is_err());
+
+    let mut compatible = Stage::new(Provider::Compatible, true);
+    compatible.model = "whisper".into();
+    assert!(validate_transcription(&compatible, "", &Value::Null).is_err());
+    compatible.endpoint = "http://localhost:8000/v1/audio/transcriptions".into();
+    assert!(validate_transcription(&compatible, "", &Value::Null).is_ok());
+}
+
+#[test]
+fn setup_checks_only_active_stages_and_shares_named_provider_keys() {
+    let mut profile = Profile {
+        rewrite: Stage::new(Provider::OpenAI, false),
+        ..Default::default()
+    };
+    let keys = ["groq-key".into(), String::new()];
+    assert!(validate_setup(&profile, &[], &Value::Null).is_err());
+    assert!(validate_setup(&profile, &keys, &Value::Null).is_ok());
+    profile.set_mode(profile::Mode::Clean);
+    let error = validate_setup(&profile, &keys, &Value::Null).unwrap_err();
+    assert!(error.contains("OpenAI"));
+    let credentials = json!({"OpenAI": {"saved": "masked"}});
+    assert!(validate_setup(&profile, &keys, &credentials).is_ok());
+
+    profile.rewrite = Stage::new(Provider::Groq, false);
+    assert!(validate_setup(&profile, &keys, &Value::Null).is_ok());
+    let conflicting = ["groq-key".into(), "other-key".into()];
+    assert!(validate_setup(&profile, &conflicting, &Value::Null).is_err());
+}
+
+#[test]
+fn setup_keeps_compatible_endpoint_keys_independent() {
+    let stage = |path| Stage {
+        provider: Provider::Compatible,
+        model: "custom".into(),
+        endpoint: format!("https://example.com/v1/{path}"),
+    };
+    let profile = Profile {
+        audio: stage("audio/transcriptions"),
+        rewrite: stage("chat/completions"),
+        mode: profile::Mode::Clean,
+        ..Default::default()
+    };
+    let keys = ["audio-key".into(), "rewrite-key".into()];
+    assert!(validate_setup(&profile, &keys, &Value::Null).is_ok());
+    assert!(validate_setup(&profile, &[], &Value::Null).is_ok());
 }
 
 #[test]

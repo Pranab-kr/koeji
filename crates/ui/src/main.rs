@@ -9,7 +9,7 @@ mod tray;
 use gpui::{App, AppContext, Bounds, QuitMode, WindowBounds, WindowOptions, px, size};
 use koeji_core::{Command, ipc};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     process::ExitCode,
     rc::Rc,
     sync::{
@@ -36,6 +36,17 @@ struct Session {
     capturing: Arc<AtomicBool>,
     notice: Rc<RefCell<String>>,
     simulated: bool,
+    setup_pending: Rc<Cell<bool>>,
+}
+
+fn check_setup(args: &[String]) -> bool {
+    // Explicit CLI overrides can differ from the profile the dashboard edits.
+    !args.iter().any(|arg| {
+        matches!(
+            arg.as_str(),
+            "--simulate" | "--local" | "--model" | "--clean" | "--clean-model" | "--rewriter"
+        )
+    })
 }
 
 fn block_on<F: std::future::Future>(f: F) -> F::Output {
@@ -119,6 +130,7 @@ fn launch(args: Vec<String>) -> std::io::Result<()> {
                 capturing: Arc::default(),
                 notice: Rc::default(),
                 simulated: args.iter().any(|a| a == "--simulate"),
+                setup_pending: Rc::new(Cell::new(check_setup(&args))),
             };
             let capture = session.capturing.clone();
             let hotkey = tx.clone();
@@ -145,6 +157,11 @@ fn launch(args: Vec<String>) -> std::io::Result<()> {
                 let _tray = tray;
                 while let Ok(event) = rx.recv().await {
                     match event {
+                        // A tray click or hotkey during setup must not record with the
+                        // default cloud provider before the user has made a choice.
+                        Event::Control(Command::Toggle) if session.setup_pending.get() => {
+                            cx.update(|cx| open(session.clone(), cx))
+                        }
                         Event::Open => cx.update(|cx| open(session.clone(), cx)),
                         Event::Exit => {
                             cx.update(|cx| cx.quit());
@@ -234,6 +251,22 @@ fn main() -> ExitCode {
             eprintln!("{e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[test]
+fn setup_respects_provider_overrides() {
+    assert!(check_setup(&[]));
+    assert!(check_setup(&["--mic".into(), "USB".into()]));
+    for arg in [
+        "--simulate",
+        "--local",
+        "--model",
+        "--clean",
+        "--clean-model",
+        "--rewriter",
+    ] {
+        assert!(!check_setup(&[arg.into()]));
     }
 }
 
