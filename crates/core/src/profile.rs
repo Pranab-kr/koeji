@@ -104,6 +104,38 @@ pub enum Mode {
     Structured,
     Custom,
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum KeepWarm {
+    Off,
+    #[default]
+    FiveMinutes,
+    FifteenMinutes,
+    ThirtyMinutes,
+    OneHour,
+    UntilQuit,
+}
+
+impl KeepWarm {
+    pub fn duration(self) -> Option<std::time::Duration> {
+        let minutes = match self {
+            Self::Off => 0,
+            Self::FiveMinutes => 5,
+            Self::FifteenMinutes => 15,
+            Self::ThirtyMinutes => 30,
+            Self::OneHour => 60,
+            Self::UntilQuit => return None,
+        };
+        Some(std::time::Duration::from_secs(minutes * 60))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Acceleration {
+    #[default]
+    Auto,
+    Cpu,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Profile {
     pub audio: Stage,
@@ -112,6 +144,10 @@ pub struct Profile {
     pub clean: String,
     pub structured: String,
     pub custom: String,
+    #[serde(default)]
+    pub keep_warm: KeepWarm,
+    #[serde(default)]
+    pub acceleration: Acceleration,
 }
 impl Default for Profile {
     fn default() -> Self {
@@ -119,6 +155,8 @@ impl Default for Profile {
             audio: Stage::new(Provider::Groq, true),
             rewrite: Stage::new(Provider::Local, false),
             mode: Mode::Raw,
+            keep_warm: KeepWarm::default(),
+            acceleration: Acceleration::default(),
             clean: CLEAN.into(),
             structured: STRUCTURED.into(),
             custom: "Format the dictation as a concise email.".into(),
@@ -240,4 +278,21 @@ fn local_clean_defaults_to_openwhispr_and_respects_explicit_selection() {
     p.rewrite = Stage::new(Provider::Groq, false);
     p.set_mode(Mode::Structured);
     assert_eq!(p.rewrite.provider, Provider::Groq);
+}
+
+#[test]
+fn local_preferences_migrate_and_round_trip() {
+    let mut old = serde_json::to_value(Profile::default()).unwrap();
+    old.as_object_mut().unwrap().remove("keep_warm");
+    old.as_object_mut().unwrap().remove("acceleration");
+    let mut profile: Profile = serde_json::from_value(old).unwrap();
+    assert_eq!(profile.keep_warm.duration().unwrap().as_secs(), 300);
+    assert_eq!(profile.acceleration, Acceleration::Auto);
+    profile.acceleration = Acceleration::Cpu;
+    profile.keep_warm = KeepWarm::UntilQuit;
+    assert!(profile.keep_warm.duration().is_none());
+    assert_eq!(
+        serde_json::from_value::<Profile>(serde_json::to_value(&profile).unwrap()).unwrap(),
+        profile
+    );
 }

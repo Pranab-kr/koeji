@@ -102,6 +102,31 @@ impl Dashboard {
                 self.dismiss(w, cx);
                 self.refresh(Some(id), w, cx);
             }
+            Modal::DeleteModel(model) => {
+                self.dismiss(w, cx);
+                self.progress = "Deleting model…".into();
+                Self::work(
+                    w,
+                    cx,
+                    move || {
+                        let result = crate::installer::delete(model);
+                        (
+                            result,
+                            crate::installer::installed(),
+                            crate::installer::downloads(),
+                        )
+                    },
+                    move |s, (result, installed, downloads), _, cx| {
+                        s.progress.clear();
+                        s.config.installed = installed;
+                        s.config.downloads = downloads;
+                        match result {
+                            Ok(()) => s.message(format!("{} deleted", model.label), cx),
+                            Err(e) => s.message(e, cx),
+                        }
+                    },
+                );
+            }
             Modal::RemoveKey(name) => {
                 self.dismiss(w, cx);
                 for (i, stage) in [&self.draft.profile.audio, &self.draft.profile.rewrite]
@@ -267,6 +292,14 @@ impl Dashboard {
                     "dictionary word"
                 }
             ),
+            Modal::DeleteModel(model) => {
+                confirm = "Delete model";
+                body = body.child(p.small(format!("This removes {} MB of model files from this device. Your transcripts and other downloads will stay.", model.bytes.div_ceil(1_000_000))));
+                if model.selected(&self.config.saved.profile) {
+                    body = body.child(p.alert("This model is selected. Choose another model or download it again before using it."));
+                }
+                format!("Delete {}?", model.label)
+            }
             Modal::DeleteHistory(0) => "Permanently delete all transcripts?".into(),
             Modal::DeleteHistory(_) => "Delete this transcript?".into(),
             Modal::RemoveKey(name) => {

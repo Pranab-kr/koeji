@@ -1,173 +1,112 @@
 # Koeji
 
-Koeji is a lightweight, fast Rust desktop voice dictation app for **Windows** with a **[Linux preview](docs/LINUX.md)** (Hyprland Wayland & KDE X11). Press a global shortcut, speak, and Koeji transcribes, cleans up, formats spoken lists, and pastes into your active app — fully **offline on-device** or with **cloud providers** (Groq, OpenAI, Gemini, or any OpenAI-compatible endpoint).
+Dictate into the app you’re using. Press **Ctrl+Alt+K**, speak, and press it again to paste the transcript. Koeji can run entirely on your device, use a cloud provider, or use a different provider for each stage.
 
-## Get started with the native build
+## Install
 
-Build the workspace below or extract a native archive into a new directory. Keep `koeji`, `koeji-speech` and `koeji-rewrite` together. On Windows keep the four bundled DLLs alongside the three `.exe` files. Quit any existing daemon before launching `koeji`. The published [beta 2](https://github.com/Pranab-kr/koeji/releases/tag/v0.1.0-beta.2) predates this change and has different setup instructions.
+Download [Koeji v0.1.0](https://github.com/Pranab-kr/koeji/releases/tag/v0.1.0) for your platform.
 
-1. Open **Settings → Transcription**. Select **Local** and a speech model, or choose a cloud provider and paste a key. Compatible providers need a trusted full endpoint first. Choose a cloud model from the catalog or enter its ID manually.
-2. Choose **Rewrite** if you want edited output. Click **Set up & save** for new local models or **Save changes** for existing ones.
-3. Focus an editor and press **Ctrl+Alt+K** on Windows or X11 to start and stop. Record your own shortcut in **Settings → Recording**. On Wayland, use the manual shortcut guide under **Settings → Recording** to copy a binding for your compositor. Click × to cancel or ✓ to finish.
-4. Close the dashboard to keep dictating. Reopen it from the tray or launch Koeji again. **Quit Koeji** stops the daemon. The recording overlay runs temporarily from the same executable.
-
-Run `koeji --simulate` with the app closed to try the interface without a microphone or a key. Use `koeji --daemon` only for a standalone background service without the dashboard.
-
-## Features
-
-- **Independent speech & rewrite stages** — mix local and cloud freely (e.g., local Parakeet + local OpenWhispr, Groq Whisper + local OpenWhispr, or Groq + Gemini).
-- **Offline CPU inference** — Whisper Base (148 MB) or Parakeet TDT 0.6B v3 (672 MB) for transcription, plus OpenWhispr 0.8B (default), Qwen 3.5 0.8B, or SpeakoFlow Mini 0.8B for rewriting. Models unload immediately after each request.
-- **Smart cleanup & list formatting** — removes fillers (`uh`, `um`), repeats, and false starts; resolves self-corrections; automatically formats spoken enumerations (`first one is ..., second one is ..., third one is ...`, `step one ..., step two ...`) into numbered lists (`1.`, `2.`, `3.`) for both local and cloud providers.
-- **Snippets & dictionary rules** — deterministic phrase replacements with literal multiline snippet protection during AI cleanup.
-- **Compact floating pill & GPUI dashboard** — borderless recording overlay that auto-dismisses ~1.5s after paste, plus searchable local SQLite history with configurable retention and a 52-week activity heatmap.
-- **Speech detection** — the meter follows detected speech. Recordings with no detected speech stop before transcription and paste.
-- **Linux setup** — copy a Wayland binding from Settings, install missing clipboard or input tools with your package manager and click **Refresh**. Koeji leaves compositor configuration untouched.
-- **Safe delivery & recovery** — audio stays in memory only (never written to disk). If focus changed before paste, use **Copy**, **Retry**, or **Copy last** from the tray/CLI without re-recording.
-
----
-
-## Local Models & Offline Dictation
-
-The x86_64 builds target CPUs with AVX2, FMA and F16C for local inference. On Windows x64 and Linux x86_64, choose **Local** in **Settings → Transcription** or **Settings → Rewrite**. Raw skips rewriting. Choose Clean for OpenWhispr or SpeakoFlow, or use Qwen for editable prompts. For fully offline dictation, use local transcription with Raw or a local rewrite model.
-
-The first save downloads the selected files from Hugging Face. Progress appears in Settings. If installation fails, the previous profile stays active. Resolve the displayed issue and click **Retry**. Existing verified files are reused. Save again to check or repair an installation.
-
-New models live under `%LOCALAPPDATA%\Koeji\local` on Windows or `$XDG_DATA_HOME/koeji/local` (usually `~/.local/share/koeji/local`) on Linux. An absolute `KOEJI_LOCAL_DIR` overrides this. Existing portable `local/` folders are detected automatically.
-
-You can also install one or more models from a terminal.
-
-- `koeji --setup whisper` — Whisper Base (148 MB, multilingual speech)
-- `koeji --setup parakeet` — Parakeet TDT 0.6B v3 INT8 (672 MB, fast speech)
-- `koeji --setup openwhispr` — OpenWhispr Text Edit 0.8B (529 MB, default Clean rewriter)
-- `koeji --setup parakeet openwhispr` — install both Parakeet and OpenWhispr in one step
-- `koeji --setup qwen` — Qwen 3.5 0.8B (533 MB, supports editable Clean, Structured, and Custom prompts)
-- `koeji --setup speakoflow` — SpeakoFlow Mini 0.8B (542 MB, alternative Clean rewriter)
-
-| Local model | Role | Size | Notes |
-| --- | --- | ---: | --- |
-| Parakeet TDT v3 | Speech | 672 MB | Fast, accurate local speech recognition |
-| Whisper Base | Speech | 148 MB | Lightweight multilingual speech recognition |
-| [OpenWhispr Text Edit 0.8B](https://huggingface.co/OpenWhispr/openwhispr-text-edit-0.8b-GGUF) | Rewrite | 529 MB | Default for Clean mode (cleanup + list formatting) |
-| [Qwen 3.5 0.8B](https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF) | Rewrite | 533 MB | Clean, Structured, and Custom with editable prompts |
-| [SpeakoFlow Mini 0.8B](https://huggingface.co/SpeakoFlow/speakoflow-mini) | Rewrite | 542 MB | Alternative English Clean rewriter |
-
-The CLI uses the same folder as Settings. Both setup paths verify model SHA-256 checksums. Local stages never require an API key and never fall back to cloud.
-
-### Run local dictation
-
-```powershell
-# Parakeet + OpenWhispr Clean (recommended)
-.\koeji.exe --local parakeet --clean
-
-# Whisper Base + OpenWhispr Clean
-.\koeji.exe --local whisper --clean
-
-# Switch local rewriter (openwhispr | qwen | speakoflow)
-.\koeji.exe --local parakeet --rewriter qwen
-
-# Raw transcription only (no rewrite)
-.\koeji.exe --local parakeet
-```
-
-To run the automated Windows microphone-to-editor smoke test (close any running daemon first):
-
-```powershell
-cargo run --locked -p koeji --example smoke -- --live parakeet openwhispr
-```
-
----
-
-## Cloud Providers & Rewrite Modes
-
-Open the dashboard (**Settings → Transcription and rewrite**) to configure **Audio** and **Text** providers independently, pick a rewrite mode (**Raw**, **Clean**, **Structured**, or **Custom**), and click **Save changes**.
-
-> **Note:** On a brand-new profile without saved settings, `--clean` defaults to **Groq** for Audio and **Local / OpenWhispr** for Text. To use a cloud LLM for rewriting too, select **Groq**, **OpenAI**, **Gemini**, or **Compatible** under **Settings → Rewrite** and save.
-
-Store API keys once per service in the OS credential store (Windows Credential Manager / Linux kernel keyring) using `koeji --set-key NAME` (omit `NAME` for Groq). Non-empty environment variables override saved keys:
-
-| Service (`NAME`) | Environment variable | Used for |
+| Platform | Download | Start |
 | --- | --- | --- |
-| `Groq` | `GROQ_API_KEY` | Audio and/or Text |
-| `OpenAI` | `OPENAI_API_KEY` | Audio and/or Text |
-| `Gemini` | `GEMINI_API_KEY` | Audio (inline WAV up to 14.9 MB) and/or Text |
-| `Audio` | `AUDIO_API_KEY` | OpenAI-compatible transcription endpoint |
-| `Rewrite` | `REWRITE_API_KEY` | OpenAI-compatible chat endpoint |
+| Windows x64 | [Setup.exe](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/koeji-0.1.0-windows-x86_64-setup.exe) | Run the installer, then open Koeji from Start. |
+| Windows x64 portable | [ZIP](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/koeji-0.1.0-windows-x86_64.zip) | Extract the entire archive into a new folder and run `koeji.exe`. Keep all five executables together. |
+| Linux x86_64 | [Portable archive](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/koeji-0.1.0-linux-x86_64.tar.zst) | Extract with `tar --zstd -xf koeji-0.1.0-linux-x86_64.tar.zst`. Open the extracted folder and run `./koeji`. |
+| Arch Linux x86_64 | [Native package](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/koeji-0.1.0-6-x86_64.pkg.tar.zst) | Run `sudo pacman -U ./koeji-0.1.0-6-x86_64.pkg.tar.zst`, then `koeji`. |
 
-Compatible endpoints accept a full URL per stage (HTTPS, or `http://` on loopback only).
+Windows builds are unsigned and require the Microsoft Visual C++ x64 runtime. Verify downloads against the release’s [SHA256SUMS](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/SHA256SUMS). See the [upgrade and recovery guide](RELEASE.md) and [Linux desktop setup](https://github.com/Pranab-kr/koeji/blob/v0.1.0/docs/LINUX.md).
 
----
+## First dictation
 
-## Build from Source
+1. In **Settings → Transcription**, choose **Local** and a speech model, or select a cloud provider and enter its API key.
+2. In **Settings → Rewrite**, choose **Raw** for transcription alone. **Clean** edits punctuation and false starts. **Structured** organizes lists and notes. **Custom** uses your prompt.
+3. Select **Set up & save** for new models or **Save changes**. Wait for setup to finish.
+4. Focus an editor. On Windows and X11, press **Ctrl+Alt+K** to start and again to stop. Change it under **Settings → Recording**. On Wayland, use the compositor binding guide there.
+5. If focus changes or delivery fails, use **Copy** or refocus the editor and choose **Retry**. If rewriting fails, the original transcript stays available.
 
-Install current stable Rust, CMake, Clang and libclang. Windows also needs Visual Studio C++ Build Tools and the Windows SDK. See [Linux dependencies](docs/LINUX.md). Rust bindings link native C/C++ libraries. Building sherpa-onnx downloads native libraries from its upstream GitHub release. See [migration checks](docs/NATIVE.md).
+Closing the dashboard leaves Koeji running in the tray. Launch it again to reopen the dashboard. **Quit Koeji** stops the background service and releases loaded models.
+
+## Offline dictation
+
+Choose local transcription and either **Raw** or a local rewriter. Local inference targets x86_64 processors with AVX2, FMA and F16C. Local stages never send a failed request to a cloud provider.
+
+| Model | Role | Approximate download | Setup name |
+| --- | --- | ---: | --- |
+| Whisper Base | Multilingual transcription | 148 MB | `whisper` |
+| Parakeet TDT 0.6B v3 | CPU transcription | 672 MB plus runtime | `parakeet` |
+| [OpenWhispr Text Edit](https://huggingface.co/OpenWhispr/openwhispr-text-edit-0.8b-GGUF) | Default Clean rewriter | 529 MB | `openwhispr` |
+| [SpeakoFlow Mini](https://huggingface.co/SpeakoFlow/speakoflow-mini) | English Clean rewriter | 542 MB | `speakoflow` |
+| [Qwen 3.5](https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF) | Clean, Structured and Custom prompts | 533 MB | `qwen` |
+
+Setup downloads selected models from Hugging Face and checks their SHA-256 hashes. Parakeet also downloads its [Sherpa ONNX CPU runtime](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.4) from GitHub, about 8 MB on Windows or 10 MB on Linux. **Upgrading from a beta with Parakeet?** Save once online or run `koeji --setup parakeet` before going offline. Existing verified files are reused.
+
+### Settings → Models
+
+- **Automatic** uses Vulkan for Whisper and local rewriting on compatible dedicated or integrated GPUs. Missing or failed GPU support falls back to the CPU. The first run may take longer while the driver compiles shaders.
+- **CPU only** can help on slower integrated graphics. CPU inference uses up to four threads per worker. Parakeet always runs on the CPU.
+- **Keep models loaded after dictation** defaults to five minutes. Choose immediate unload, 5, 15, 30 or 60 minutes, or until you quit. With caching enabled, model loading starts when recording begins. Each recording gets fresh decoder state.
+- **Delete** removes a download and its companion files after confirmation. Deleting Parakeet also removes its runtime. If the model was selected, choose another one or download it again before dictating.
+
+Models live in `%LOCALAPPDATA%\Koeji\local` on Windows and `$XDG_DATA_HOME/koeji/local` (usually `~/.local/share/koeji/local`) on Linux. An absolute `KOEJI_LOCAL_DIR` overrides this. Existing portable `local/` folders are detected automatically.
+
+## Cloud providers and rewrite modes
+
+Configure transcription and rewriting independently. Cloud transcription sends the recording to the chosen provider. Cloud rewriting sends the text and instructions to the chosen provider. On a fresh profile, `--clean` uses Groq for transcription and local OpenWhispr for rewriting.
+
+Save credentials in Settings or use `koeji --set-key NAME`. Windows uses Credential Manager. Linux uses the kernel keyring, which clears on reboot. A non-empty environment variable overrides a stored key.
+
+| Service name | Environment variable |
+| --- | --- |
+| `Groq` | `GROQ_API_KEY` |
+| `OpenAI` | `OPENAI_API_KEY` |
+| `Gemini` | `GEMINI_API_KEY` |
+| `Audio` | `AUDIO_API_KEY` for compatible transcription |
+| `Rewrite` | `REWRITE_API_KEY` for compatible chat completions |
+
+For an OpenAI-compatible provider, enter a trusted full endpoint URL for each stage. Use HTTPS, or HTTP only for loopback addresses.
+
+## History and privacy
+
+Koeji buffers audio in memory. It stores raw and final transcripts in an **unencrypted** local SQLite database for 30 days by default. Choose 7, 30, 90 or 365 days in Settings. Clearing history removes transcripts, activity counts and Copy last while keeping settings, credentials, vocabulary and models.
+
+Use **Vocabulary** to add dictionary replacements and multiline snippets. Longest whole-phrase matches win. Koeji protects literal snippets during rewriting. You can also import a copy of the [example rules](docs/rules.example.json).
+
+## Command line
+
+Run these commands from a folder on PATH. For the Windows portable build, use `.\koeji.exe` in PowerShell. Quit any running instance before launching with new startup options.
+
+```sh
+koeji --version
+koeji --setup whisper openwhispr
+koeji --local whisper                       # Raw transcription
+koeji --local whisper --clean               # With OpenWhispr
+koeji --local parakeet --rewriter qwen      # After setting up both models
+koeji --list-mics
+koeji --mic "Microphone name"
+koeji --simulate                            # Isolated test profile
+koeji --daemon                              # Background service only
+```
+
+Use `--model ID` or `--clean-model ID` to override cloud model IDs. On Windows, `--hotkey Ctrl+Shift+J` overrides the shortcut at startup.
+
+```sh
+koeji status
+koeji toggle       # Or start, stop and cancel
+koeji copy-last
+koeji retry
+koeji unload       # Release idle models without deleting them
+koeji quit
+koeji rules preview docs/rules.example.json "co jee, my sign off"
+koeji rules show
+koeji rules import docs/rules.example.json
+```
+
+## Development
+
+Install stable Rust, CMake, Clang and libclang. Windows builds also need Visual Studio C++ Build Tools, the Windows SDK and the Vulkan SDK. See the [build and packaging guide](RELEASE.md) for installer prerequisites.
 
 ```sh
 cargo build --locked --workspace
 cargo test --locked --workspace
 ```
 
-For release binaries and packaging:
-
-```powershell
-cargo build --release --locked --workspace
-cargo run --locked --release -p xtask -- package windows
-```
-
----
-
-## CLI & Daemon Reference
-
-### Daemon flags (`koeji`)
-
-| Flag | Effect |
-| --- | --- |
-| `--local whisper\|parakeet` | Lock both stages on-device (ignores saved cloud settings until restart) |
-| `--clean` | Start in Clean mode (with `--local`, defaults to OpenWhispr) |
-| `--rewriter openwhispr\|qwen\|speakoflow` | Pick the local Clean rewriter (requires `--local`) |
-| `--hotkey Ctrl+Shift+J` | Override Windows global shortcut at startup (default: `Ctrl+Alt+K`) |
-| `--mic "NAME"` / `--list-mics` | Select a specific input device or list available microphones |
-| `--model ID` / `--clean-model ID` | Override the speech or rewrite model ID |
-| `--set-key [NAME]` | Save an API key securely to the OS credential store |
-| `--simulate` | Run offline with a fixed sample transcript and isolated simulator DB |
-
-### Control CLI (`koeji`)
-
-```sh
-koeji status       # Print current state (Idle, Recording, Transcribing, Cleaning, ...)
-koeji toggle       # Start or stop dictation
-koeji start        # Start dictation
-koeji stop         # Stop and submit dictation
-koeji cancel       # Cancel recording or dismiss the pill
-koeji copy-last    # Copy the last transcript to the clipboard
-koeji retry        # Re-paste the last transcript into the focused field
-koeji quit         # Shut down the daemon
-```
-
-### Snippets & dictionary rules
-
-Edit a copy of [docs/rules.example.json](docs/rules.example.json) or manage rules in **Vocabulary**:
-
-```sh
-koeji rules preview docs/rules.example.json "co jee, my sign off"
-koeji rules show
-koeji rules import docs/rules.example.json
-```
-
-Triggers are case-insensitive whole-phrase matches (longest match wins). Dictionary replacements can be edited by the rewriter; literal snippets (including multiline signatures) are placeholder-protected during cleanup.
-
----
-
-## History & Privacy
-
-- Audio is buffered in RAM only and discarded immediately after transcription.
-- Retained raw and final transcripts are stored in an unencrypted local SQLite database (`%LOCALAPPDATA%\Koeji\history.sqlite3` on Windows, `$XDG_DATA_HOME/koeji/history.sqlite3` on Linux) for **30 days** by default (configurable to 7, 30, 90, or 365 days).
-- **History → Clear history** permanently erases stored transcripts, activity counts, and `Copy last` while preserving settings, snippets, credentials, and local models.
-
-## Documentation
-
-- [Release & recovery guide](RELEASE.md)
-- [Linux setup (Hyprland & KDE X11)](docs/LINUX.md)
-- [Product brief](docs/PRODUCT.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Development roadmap](docs/ROADMAP.md)
-- [Testing & verification log](docs/TESTING.md)
+[Architecture](https://github.com/Pranab-kr/koeji/blob/main/docs/ARCHITECTURE.md) · [Testing](https://github.com/Pranab-kr/koeji/blob/main/docs/TESTING.md) · [Roadmap](https://github.com/Pranab-kr/koeji/blob/main/docs/ROADMAP.md)

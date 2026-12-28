@@ -1,5 +1,19 @@
 use super::*;
 use gpui_component::scroll::Scrollbar;
+use profile::{Acceleration, KeepWarm};
+
+const TIMES: [(KeepWarm, &str); 6] = [
+    (KeepWarm::Off, "Unload immediately"),
+    (KeepWarm::FiveMinutes, "5 minutes (default)"),
+    (KeepWarm::FifteenMinutes, "15 minutes"),
+    (KeepWarm::ThirtyMinutes, "30 minutes"),
+    (KeepWarm::OneHour, "1 hour"),
+    (KeepWarm::UntilQuit, "Until I quit Koeji"),
+];
+const PROCESSORS: [(Acceleration, &str); 2] = [
+    (Acceleration::Auto, "Automatic (recommended)"),
+    (Acceleration::Cpu, "CPU only"),
+];
 
 const GUIDES: [(&str, &str, &str); 5] = [
     (
@@ -102,6 +116,20 @@ impl Dashboard {
         self.error.clear();
         match label {
             "Microphone" => self.draft.mic = value.into(),
+            "Hardware acceleration" => {
+                if let Some((id, _)) = PROCESSORS
+                    .into_iter()
+                    .find(|(id, _)| format!("{id:?}") == value)
+                {
+                    self.draft.profile.acceleration = id;
+                }
+            }
+            "Keep models loaded after dictation" => {
+                if let Some((id, _)) = TIMES.into_iter().find(|(id, _)| format!("{id:?}") == value)
+                {
+                    self.draft.profile.keep_warm = id;
+                }
+            }
             "Wayland shortcut guide" => {
                 self.guide = GUIDES.iter().position(|g| g.0 == value).unwrap_or(4)
             }
@@ -325,6 +353,7 @@ impl Dashboard {
                     card
                 }
             }
+            4 => card.child(self.models(w, cx)),
             _ => {
                 let days = [7, 30, 90, 365]
                     .into_iter()
@@ -358,6 +387,64 @@ impl Dashboard {
                 .child(Scrollbar::vertical(&self.scroll)),
         );
         column().flex_initial().min_h_0().child(tabs).child(panel)
+    }
+
+    fn models(&mut self, w: &mut Window, cx: &mut Cx) -> Div {
+        let p = self.palette;
+        let acceleration = self.picker(
+            "Hardware acceleration",
+            format!("{:?}", self.draft.profile.acceleration),
+            PROCESSORS
+                .into_iter()
+                .map(|(id, label)| Choice::new(format!("{id:?}"), label, "monitor"))
+                .collect(),
+            w,
+            cx,
+        );
+        let duration = self.picker(
+            "Keep models loaded after dictation",
+            format!("{:?}", self.draft.profile.keep_warm),
+            TIMES
+                .into_iter()
+                .map(|(id, label)| Choice::new(format!("{id:?}"), label, "clock"))
+                .collect(),
+            w,
+            cx,
+        );
+        let mut fields = column().gap(px(19.))
+            .child(column().gap(px(6.)).child(acceleration).child(p.small("Automatic tries a Vulkan GPU, including integrated graphics, then falls back to CPU. Parakeet always uses the CPU.")))
+            .child(column().gap(px(6.)).child(duration).child(p.small("Loaded models use memory between recordings. Closing the window keeps Koeji running in the tray.")))
+            .child(title("Downloaded models", 15.));
+        if self.config.downloads.is_empty() {
+            fields = fields
+                .child(p.small("Choose a local model in Transcription or Rewrite to download it."));
+        }
+        for model in self.config.downloads.iter().copied() {
+            let selected = model.selected(&self.config.saved.profile);
+            fields = fields.child(
+                row()
+                    .justify_between()
+                    .child(
+                        column()
+                            .flex_1()
+                            .child(title(model.label, 14.))
+                            .child(p.small(format!(
+                                "{} MB{}",
+                                model.bytes.div_ceil(1_000_000),
+                                if selected { " · Selected" } else { "" }
+                            ))),
+                    )
+                    .child(
+                        p.link("Delete", "trash-2", cx, move |s, w, cx| {
+                            s.dialog(Modal::DeleteModel(model), w, cx);
+                        })
+                        .id(model.key)
+                        .aria_label(format!("Delete {}", model.label))
+                        .text_color(rgb(p.danger)),
+                    ),
+            );
+        }
+        fields
     }
 
     fn recording(&mut self, w: &mut Window, cx: &mut Cx) -> Div {
@@ -472,6 +559,8 @@ impl Dashboard {
             let installed = self.config.installed.contains(&stage.model);
             let note = if installed {
                 "Saving verifies model files."
+            } else if stage.model == profile::PARAKEET {
+                "Saving downloads Parakeet and its CPU runtime. Existing verified files are reused."
             } else {
                 "Koeji downloads the selected model when you save. Internet required for setup."
             };
@@ -513,7 +602,13 @@ impl Dashboard {
                                 ))
                                 .child(p.small(format!("{note} {task} runs on this device."))),
                         ),
-                );
+                )
+                .child(row().child(p.link(
+                    "Manage local models",
+                    "settings-2",
+                    cx,
+                    |s, w, cx| s.navigate(4, 4, w, cx),
+                )));
         }
         let service = provider::service(stage.provider, audio);
         let info = self.config.credentials[service].clone();
@@ -709,16 +804,29 @@ impl Dashboard {
                 block_on(settings::save(sim, profile, keys, mic, days, |message| {
                     let _ = tx.try_send(message);
                 }))
+                .map(|saved| {
+                    (
+                        saved,
+                        provider::credentials(),
+                        crate::installer::installed(),
+                        crate::installer::downloads(),
+                    )
+                })
             },
-            move |s, result, w, cx| {
+            move |s, result, _, cx| {
                 s.progress.clear();
                 if sim != s.sim {
                     return;
                 }
                 match result {
-                    Ok(()) => {
+                    Ok((saved, credentials, installed, downloads)) => {
                         s.keys = Default::default();
-                        s.load(w, cx);
+                        s.fields.remove("API key");
+                        s.config.saved = saved.clone();
+                        s.draft = saved;
+                        s.config.credentials = credentials;
+                        s.config.installed = installed;
+                        s.config.downloads = downloads;
                         s.message("Settings saved", cx);
                     }
                     Err(e) => {

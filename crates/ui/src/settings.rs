@@ -42,6 +42,7 @@ pub struct Config {
     pub mics: Vec<String>,
     pub shortcut: String,
     pub installed: Vec<String>,
+    pub downloads: Vec<crate::installer::ModelFiles>,
     pub rules: Vec<Rule>,
     pub theme: Option<String>,
 }
@@ -78,6 +79,7 @@ pub fn load(sim: bool) -> Result<Config, String> {
         shortcut: shortcut(&db),
         mics,
         installed: crate::installer::installed(),
+        downloads: crate::installer::downloads(),
         rules: serde_json::from_str(&rules).map_err(err)?,
         theme: db.get("theme").map_err(err)?,
     })
@@ -90,7 +92,7 @@ pub async fn save(
     mic: String,
     days: i64,
     progress: impl Fn(String),
-) -> Result<(), String> {
+) -> Result<Draft, String> {
     profile.validate()?;
     if ![7, 30, 90, 365].contains(&days) {
         return Err("Choose a retention period".into());
@@ -138,7 +140,8 @@ pub async fn save(
     db.set(profile::KEY, &serde_json::to_string(&profile).map_err(err)?)
         .map_err(err)?;
     db.set("mic", &mic).map_err(err)?;
-    db.retain(days, now()).map_err(err)
+    db.retain(days, now()).map_err(err)?;
+    Ok(Draft { profile, mic, days })
 }
 
 #[derive(Default)]

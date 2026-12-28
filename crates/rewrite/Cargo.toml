@@ -1,8 +1,12 @@
 [package]
 name = "koeji-rewrite"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 publish = false
+
+[features]
+default = ["vulkan"]
+vulkan = ["llama-cpp-2/vulkan"]
 
 [dependencies]
 anyhow = "1"

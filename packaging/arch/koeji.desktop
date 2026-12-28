@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Koeji
+Icon=koeji
 GenericName=Voice Dictation
 Comment=Lightweight Rust voice dictation dashboard and history
 Exec=/usr/bin/koeji

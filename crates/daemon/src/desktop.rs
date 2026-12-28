@@ -1,5 +1,6 @@
 use crate::{
     audio::Recording,
+    local::Workers,
     pipe, platform,
     provider::{self, Api},
 };
@@ -38,13 +39,18 @@ impl Options {
             audio,
             rewrite: Stage::new(Provider::Local, false),
             mode: if clean { Mode::Clean } else { Mode::Raw },
+            keep_warm: self.profile.keep_warm,
+            acceleration: self.profile.acceleration,
             ..Profile::default()
         };
         self.offline = true;
         Ok(())
     }
     fn refresh_profile(&mut self, saved: &Options, next: &Options) {
-        if !self.offline && saved.profile != next.profile {
+        if self.offline {
+            self.profile.keep_warm = next.profile.keep_warm;
+            self.profile.acceleration = next.profile.acceleration;
+        } else if saved.profile != next.profile {
             self.profile = next.profile.clone()
         }
     }
@@ -73,7 +79,7 @@ pub enum Event {
     Request(Command, Option<oneshot::Sender<Snapshot>>),
     Exit,
     Cleaning(u64),
-    Done(u64, Result<(String, String, bool), State>),
+    Done(u64, Result<(String, String, bool), State>, Box<Workers>),
 }
 #[derive(Default)]
 struct App {
@@ -89,6 +95,7 @@ struct App {
     dest: Option<platform::Target>,
     job: Option<JoinHandle<()>>,
     pill: Option<Child>,
+    workers: Box<Workers>,
 }
 
 fn running(child: &mut Option<Child>) -> bool {
@@ -179,6 +186,7 @@ impl App {
                 provider::key(opt.profile.audio.provider, true)?;
             }
             self.recording = Some(Recording::open(opt.mic.as_deref())?);
+            self.workers.preload(&opt.profile);
         }
         self.started = Some(Instant::now());
         self.session.state = State::Recording;
@@ -201,18 +209,21 @@ impl App {
         }
         let capture = self.recording.take().ok_or(State::MicError)?;
         let wav = capture.finish()?;
-        let audio = opt.profile.audio.clone();
-        let stage = opt.profile.rewrite.clone();
+        let mut workers = std::mem::take(&mut self.workers);
+        let profile = opt.profile.clone();
+
         let mode = opt.profile.mode;
         let clean = opt.profile.prompt().map(str::to_owned);
         let rules = std::mem::take(&mut self.rules);
         self.session.state = State::Transcribing;
         self.job = Some(tokio::spawn(async move {
             let result = async {
+                let audio = &profile.audio;
+                let stage = &profile.rewrite;
                 let raw = if audio.provider == Provider::Local {
-                    crate::local::run(&audio, true, wav).await?
+                    workers.transcribe(&profile, wav).await?
                 } else {
-                    Api::new(&audio, true)?.transcribe(wav).await?
+                    Api::new(audio, true)?.transcribe(wav).await?
                 };
                 if mode == Mode::Clean && filler_only(&raw) {
                     return Err(State::Empty);
@@ -221,16 +232,17 @@ impl App {
                     rewrite(rules.expand(&raw), clean, mode, async |text, prompt| {
                         let _ = tx.send(Event::Cleaning(id));
                         if stage.provider == Provider::Local {
-                            crate::local::rewrite(&stage, text, prompt, mode).await
+                            workers.rewrite(&profile, text, prompt).await
                         } else {
-                            Api::new(&stage, false)?.clean(text, prompt).await
+                            Api::new(stage, false)?.clean(text, prompt).await
                         }
                     })
                     .await;
                 Ok((raw, text, failed))
             }
             .await;
-            let _ = tx.send(Event::Done(id, result));
+            workers.finish();
+            let _ = tx.send(Event::Done(id, result, workers));
         }));
         Ok(())
     }
@@ -285,7 +297,7 @@ impl App {
                 self.session.state = outcome;
                 show(&mut self.pill);
             }
-            Command::Status => {}
+            Command::Status | Command::Unload => {}
         }
         Ok(())
     }
@@ -441,7 +453,15 @@ pub async fn run(
     let mut monitor = tokio::time::interval(Duration::from_millis(100));
     monitor.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
+        // Never expire a worker during capture. Once idle, also release any
+        // unused preload from a cancelled, silent or failed recording.
+        let deadline = if app.recording.is_none() {
+            app.workers.reconcile(&opt.profile)
+        } else {
+            None
+        };
         let event = tokio::select! {
+            _ = async { if let Some(at) = deadline { tokio::time::sleep_until(at).await; } }, if deadline.is_some() => continue,
             e=rx.recv()=>e,
             _=expiry.tick()=>{
                 if let Some(db)=&app.db && db.prune(now()).unwrap_or(0)>0{revision=None;}
@@ -506,6 +526,23 @@ pub async fn run(
             Some(Event::Exit) | None => break,
 
             Some(Event::Request(cmd, reply)) => {
+                if cmd == Command::Unload && !app.session.state.busy() {
+                    // Wait for memory mappings to close before the dashboard removes files.
+                    let state = if app.workers.unload().await.is_ok() {
+                        State::Idle
+                    } else {
+                        State::LocalError
+                    };
+                    if let Some(reply) = reply {
+                        let _ = reply.send(Snapshot {
+                            state,
+                            simulated: opt.simulated,
+                            clean: opt.profile.mode != Mode::Raw,
+                            level: 0,
+                        });
+                    }
+                    continue;
+                }
                 let mut state = app.request(cmd, &opt, &tx);
                 if let Err(error) = state
                     && !matches!(cmd, Command::Copy | Command::Retry)
@@ -526,7 +563,8 @@ pub async fn run(
             Some(Event::Cleaning(id)) if app.session.current(id) => {
                 app.session.state = State::Cleaning
             }
-            Some(Event::Done(id, result)) if app.session.current(id) => {
+            Some(Event::Done(id, result, workers)) if app.session.current(id) => {
+                app.workers = workers;
                 app.job = None;
                 match result {
                     Err(e) => app.session.state = e,

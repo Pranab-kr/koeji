@@ -36,10 +36,8 @@ jobs:
           save-if: ${{ github.event_name == 'push' && github.ref_type != 'tag' }}
       - &dependencies
         run: |
-          # Sherpa treats even an empty lib directory left by rust-cache as complete.
-          rm -rf target/sherpa-onnx-prebuilt
           sudo apt-get update
-          sudo apt-get install -y cmake clang libclang-dev libasound2-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libxcb1-dev libx11-xcb-dev libvulkan-dev mesa-vulkan-drivers xvfb xauth openbox xdotool xclip x11-utils
+          sudo apt-get install -y zstd cmake clang libclang-dev libasound2-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libxcb1-dev libx11-xcb-dev libvulkan-dev glslc spirv-headers mesa-vulkan-drivers xvfb xauth openbox xdotool xclip x11-utils
       - run: &verify |
           rustup component add clippy
           cargo clippy --workspace --locked --all-targets -- -D warnings
@@ -71,10 +69,10 @@ jobs:
       - *dependencies
       - if: github.event_name != 'pull_request'
         run: *verify
-      # Only an exact cache key covers .cargo/config.toml (GGML_NATIVE).
+      # Only an exact cache key covers .cargo/config.toml (GGML flags).
       # Cargo alone misses flag changes on a fallback restore.
       - if: steps.rust.outputs.cache-hit != 'true'
-        run: cargo clean --release -p whisper-rs-sys
+        run: cargo clean --release -p whisper-rs-sys -p llama-cpp-sys-2
       # Resolve features once. Building the editor separately recompiles GPUI.
       - run: cargo build --locked --workspace --release --bins --example smoke
       - run: KOEJI_BIN_DIR=target/release xvfb-run -a target/release/examples/smoke --simulate
@@ -90,7 +88,7 @@ jobs:
         run: |
           sudo apt-get install -y espeak-ng
           mkdir -p "$KOEJI_BIN_DIR"
-          tar -xzf dist/koeji-*-linux-x86_64.tar.gz -C "$KOEJI_BIN_DIR" --strip-components=1
+          tar --zstd -xf dist/koeji-*-linux-x86_64.tar.zst -C "$KOEJI_BIN_DIR" --strip-components=1
           espeak-ng -v en-us -s 126 -w "$KOEJI_TEST_WAV" 'Please schedule a meeting for Wednesday, at ten, in the morning.'
           "$KOEJI_BIN_DIR/koeji" --setup whisper parakeet openwhispr speakoflow qwen
           for rewriter in openwhispr speakoflow qwen; do
@@ -101,7 +99,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: koeji-linux-x86_64
-          path: dist/koeji-*-linux-x86_64.tar.gz
+          path: dist/koeji-*-linux-x86_64.tar.zst
+          if-no-files-found: error
+          compression-level: 0
       - name: Share the smoke editor for Arch verification
         id: editor
         if: >-

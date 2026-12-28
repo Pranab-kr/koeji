@@ -43,7 +43,7 @@ pub fn run() -> std::process::ExitCode {
 }
 #[cfg(not(any(windows, target_os = "linux")))]
 pub fn run() {
-    eprintln!("This prototype requires Windows or Linux.");
+    eprintln!("Koeji requires Windows or Linux.");
 }
 
 #[cfg(any(windows, target_os = "linux"))]

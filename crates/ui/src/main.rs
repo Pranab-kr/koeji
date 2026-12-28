@@ -177,7 +177,24 @@ fn launch(args: Vec<String>) -> std::io::Result<()> {
 }
 fn main() -> ExitCode {
     let mut args: Vec<_> = std::env::args().skip(1).collect();
+    #[cfg(windows)]
+    if args.first().is_some_and(|arg| arg != "--pill") {
+        use windows_sys::Win32::System::Console::{
+            ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_OUTPUT_HANDLE,
+        };
+        // A GUI executable has no console by default. Reuse the caller's
+        // console for CLI commands while preserving redirected handles.
+        unsafe {
+            if GetStdHandle(STD_OUTPUT_HANDLE).is_null() {
+                AttachConsole(ATTACH_PARENT_PROCESS);
+            }
+        }
+    }
     match args.first().map(String::as_str) {
+        Some("--version" | "-V") => {
+            println!("Koeji {}", env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
         Some("--setup") => {
             let names: Vec<_> = args[1..].iter().map(String::as_str).collect();
             if names.is_empty() {

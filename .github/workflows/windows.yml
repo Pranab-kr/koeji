@@ -7,6 +7,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  # MSBuild can run GGML's shader-generator install before its configure
+  # step completes. Ninja preserves the dependency order for both workers.
+  CMAKE_GENERATOR: Ninja
 concurrency:
   # Never cancel a release or an integration build, including pending jobs.
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ (github.ref_type == 'tag' || github.ref == 'refs/heads/main') && github.run_id || github.ref }}
@@ -24,17 +28,38 @@ jobs:
         id: rust
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: check
+          # A CMake build tree cannot be reused across generators.
+          shared-key: check-ninja
           save-if: ${{ github.event_name == 'push' && github.ref_type != 'tag' }}
-      # Sherpa treats an existing lib directory as a complete install, even
-      # when rust-cache pruned the import library. Reset both caches together.
-      - &sherpa
-        name: Refresh Sherpa native libraries
+      - &vulkan
+        name: Install Vulkan SDK and provide the test loader
         run: |
-          if (Test-Path target/sherpa-onnx-prebuilt) {
-            Remove-Item -Recurse -Force target/sherpa-onnx-prebuilt
+          $version = '1.4.357.0'
+          $base = "https://sdk.lunarg.com/sdk/download/$version/windows"
+          $sdk = "C:\VulkanSDK\$version"
+          $installer = "$env:RUNNER_TEMP\VulkanSDK.exe"
+          curl.exe -fLsS --retry 3 -o $installer "$base/vulkansdk-windows-X64-$version.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-FileHash $installer).Hash -ne '81f474711e9042f4cd22b31b2f7a8870db2e428b21586fb43dd80150be97310d') {
+            throw 'Unexpected Vulkan SDK checksum'
           }
-          cargo clean -p sherpa-onnx-sys
+          $install = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList '--accept-licenses --default-answer --confirm-command install'
+          if ($install.ExitCode) { exit $install.ExitCode }
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=$sdk"
+          Add-Content $env:GITHUB_PATH "$sdk\Bin"
+          # Hosted runners can lack a GPU driver. This loader is only for
+          # running the tests and package startup checks, never for the ZIP.
+          if (!(Test-Path "$env:SystemRoot\System32\vulkan-1.dll")) {
+            $runtime = "VulkanRT-X64-$version-Components"
+            $zip = "$env:RUNNER_TEMP\$runtime.zip"
+            curl.exe -fLsS --retry 3 -o $zip "$base/$runtime.zip"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            if ((Get-FileHash $zip).Hash -ne 'a14672efed15aafc7f5a16572d35cd3a3416eadf670aeee3cdf50ee32d5fbf83') {
+              throw 'Unexpected Vulkan runtime checksum'
+            }
+            Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+            Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\$runtime\x64"
+          }
       - run: &verify |
           rustup component add rustfmt clippy
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -49,19 +74,44 @@ jobs:
     steps:
       - *checkout
       - *cache
-      - *sherpa
+      - *vulkan
       - if: github.event_name != 'pull_request'
         run: *verify
-      # Only an exact cache key covers .cargo/config.toml (GGML_NATIVE).
+      # Only an exact cache key covers .cargo/config.toml (GGML flags).
       # Cargo alone misses flag changes on a fallback restore.
       - if: steps.rust.outputs.cache-hit != 'true'
-        run: cargo clean --release -p whisper-rs-sys
-      # Re-run Sherpa's release build script to copy the runtime DLLs into
-      # target/release even when the release fingerprint was restored.
-      - run: cargo clean --release -p sherpa-onnx-sys
-      - run: cargo build --locked --workspace --release
-      - run: cargo run --locked --release -p xtask -- package windows
+        run: cargo clean --release -p whisper-rs-sys -p llama-cpp-sys-2
+      - name: Build portable ZIP and installer
+        run: |
+          if (!(Get-Command ISCC.exe -ErrorAction SilentlyContinue) -and
+              !(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          ./packaging/windows/build.ps1
+      - name: Check CPU and Vulkan worker imports
+        run: |
+          foreach ($worker in 'koeji-speech', 'koeji-rewrite') {
+            foreach ($suffix in '', '-vulkan') {
+              $file = "target\release\$worker$suffix.exe"
+              $imports = llvm-readobj --coff-imports $file
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+              if ($imports -match 'Name: (sherpa-onnx|onnxruntime)') { throw "Bundled Parakeet dependency in $file" }
+              $loader = [bool]($imports -match 'Name: vulkan-1\.dll')
+              if ($loader -ne ($suffix -eq '-vulkan')) { throw "Unexpected Vulkan linkage in $file" }
+            }
+          }
+      - name: Verify silent install, upgrade, and uninstall
+        run: ./packaging/windows/verify-installer.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: koeji-windows-x86_64
           path: dist/koeji-*-windows-x86_64.zip
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: koeji-windows-x86_64-setup
+          path: dist/koeji-*-windows-x86_64-setup.exe
+          if-no-files-found: error
+          compression-level: 0

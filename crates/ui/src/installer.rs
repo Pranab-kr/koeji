@@ -1,13 +1,12 @@
 use koeji_core::profile::{self, Mode, Profile, Provider, Stage};
-use koeji_daemon::local;
-use sha2::{Digest, Sha256};
-use std::{
-    fs,
-    io::{Read, Write},
-    path::Path,
-    time::Duration,
+use koeji_daemon::local::{
+    self,
+    parakeet_runtime::{self as runtime, verified},
 };
+use std::{fs, io::Write, path::Path, time::Duration};
 use tokio::{sync::Mutex, time::timeout};
+
+mod parakeet;
 
 static INSTALL: Mutex<()> = Mutex::const_new(());
 const PARAKEET_REPO: &str = "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0";
@@ -97,6 +96,106 @@ pub fn installed() -> Vec<String> {
     .collect()
 }
 
+#[derive(Clone, Copy)]
+pub struct ModelFiles {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub model: &'static str,
+    pub bytes: u64,
+}
+
+impl ModelFiles {
+    pub fn selected(&self, profile: &Profile) -> bool {
+        (profile.audio.provider == Provider::Local && profile.audio.model == self.model)
+            || (profile.mode != Mode::Raw
+                && profile.rewrite.provider == Provider::Local
+                && profile.rewrite.model == self.model)
+    }
+}
+
+fn model_files(root: &Path, key: &str) -> impl Iterator<Item = std::path::PathBuf> {
+    let dir = root.join(runtime::DIR);
+    let include_runtime = key == "parakeet" && dir.symlink_metadata().is_ok_and(|m| m.is_dir());
+    ASSETS
+        .iter()
+        .filter(move |a| a.stage == key)
+        .map(move |a| root.join(a.name))
+        .chain(
+            runtime::FILES
+                .iter()
+                .filter(move |_| include_runtime)
+                .map(move |(name, _)| dir.join(name)),
+        )
+}
+
+pub fn downloads() -> Vec<ModelFiles> {
+    let Some(root) = local::root().filter(|p| p.is_absolute()) else {
+        return vec![];
+    };
+    [
+        ("whisper", "Whisper Base", "ggml-base.bin"),
+        ("parakeet", "Parakeet TDT", profile::PARAKEET),
+    ]
+    .into_iter()
+    .chain(profile::REWRITERS)
+    .filter_map(|(key, label, model)| {
+        let mut files = model_files(&root, key)
+            .filter_map(|path| fs::symlink_metadata(path).ok())
+            .filter(|meta| meta.is_file())
+            .peekable();
+        files.peek()?;
+        Some(ModelFiles {
+            key,
+            label,
+            model,
+            bytes: files.map(|meta| meta.len()).sum(),
+        })
+    })
+    .collect()
+}
+
+pub fn delete(model: ModelFiles) -> Result<(), String> {
+    let _lock = INSTALL
+        .try_lock()
+        .map_err(|_| "Wait for model setup to finish.")?;
+    let root = local::root()
+        .filter(|p| p.is_absolute())
+        .ok_or("Invalid local model folder.")?;
+    let status = koeji_core::ipc::send(koeji_core::Command::Unload)?;
+    if status.state.busy() {
+        return Err("Finish dictating before deleting a model.".into());
+    }
+    if status.state != koeji_core::State::Idle {
+        return Err("Could not release the local models. Try again.".into());
+    }
+    remove_files(&root, model.key)
+}
+
+fn remove_files(root: &Path, key: &str) -> Result<(), String> {
+    // Only remove regular files in this model's manifest. Never accept a path
+    // from the UI or recursively delete an installation directory.
+    let mut paths = Vec::new();
+    for path in model_files(root, key) {
+        match fs::symlink_metadata(&path) {
+            Ok(meta) if meta.is_file() => paths.push(path),
+            Ok(_) => return Err(format!("{} is not a regular file.", path.display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    if paths.is_empty() {
+        return Err("No downloaded files found for this model.".into());
+    }
+    for path in paths {
+        fs::remove_file(path).map_err(|e| format!("Could not delete model files. {e}"))?;
+    }
+    if key == "parakeet" {
+        // Only remove the directory if empty. Keep any unrelated user files.
+        let _ = fs::remove_dir(root.join(runtime::DIR));
+    }
+    Ok(())
+}
+
 fn stages(profile: &Profile) -> Result<Vec<&'static str>, String> {
     profile.validate()?;
     let mut names = Vec::new();
@@ -119,21 +218,6 @@ fn stages(profile: &Profile) -> Result<Vec<&'static str>, String> {
     Ok(names)
 }
 
-fn verified(path: &Path, expected: &str) -> bool {
-    let Ok(mut file) = fs::File::open(path) else {
-        return false;
-    };
-    let mut hash = Sha256::new();
-    let mut buf = vec![0; 1024 * 1024];
-    loop {
-        match file.read(&mut buf) {
-            Ok(0) => return hex::encode(hash.finalize()) == expected,
-            Ok(n) => hash.update(&buf[..n]),
-            Err(_) => return false,
-        }
-    }
-}
-
 fn prompt(card: &str) -> Result<&str, String> {
     card.split_once("### The system prompt")
         .and_then(|(_, body)| body.split_once("```text\n"))
@@ -153,13 +237,56 @@ fn commit(file: tempfile::NamedTempFile, target: &Path, expected: &str) -> Resul
     Ok(())
 }
 
-async fn install(root: &Path, names: &[&str], report: impl Fn(String)) -> Result<(), String> {
-    fs::create_dir_all(root).map_err(|e| e.to_string())?;
-    for name in names {
-        if !ASSETS.iter().any(|a| a.stage == *name) {
-            return Err(format!("Unknown model {name}"));
+async fn download(
+    client: &reqwest::Client,
+    root: &Path,
+    url: &str,
+    name: &str,
+    limit: usize,
+    report: &impl Fn(String),
+) -> Result<tempfile::NamedTempFile, String> {
+    let mut response = client
+        .get(url)
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| {
+            format!(
+                "Could not download {}. Check your connection and retry. {}",
+                name,
+                e.without_url()
+            )
+        })?;
+    let mut temp = tempfile::NamedTempFile::new_in(root).map_err(|e| e.to_string())?;
+    let total = response
+        .content_length()
+        .map(|n| format!(" of {} MB", n / 1_000_000))
+        .unwrap_or_default();
+    let mut size = 0;
+    let mut next = 0;
+    while let Some(block) = response
+        .chunk()
+        .await
+        .map_err(|_| "Download interrupted. Retry setup.")?
+    {
+        if block.len() > limit - size {
+            return Err(format!("{name} exceeds the download limit."));
+        }
+        temp.write_all(&block).map_err(|e| e.to_string())?;
+        size += block.len();
+        if size >= next {
+            report(format!(
+                "Downloading {} – {} MB{total}",
+                name,
+                size / 1_000_000
+            ));
+            next = size + 4_000_000;
         }
     }
+    Ok(temp)
+}
+
+fn download_client() -> Result<reqwest::Client, String> {
     let mut builder = reqwest::Client::builder();
     // Accept managed HTTPS roots on systems that supply a PEM bundle.
     if let Some(path) = std::env::var_os("SSL_CERT_FILE").filter(|path| !path.is_empty()) {
@@ -168,10 +295,23 @@ async fn install(root: &Path, names: &[&str], report: impl Fn(String)) -> Result
             builder = builder.add_root_certificate(cert);
         }
     }
-    let client = builder
+    builder
         .timeout(Duration::from_secs(900))
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())
+}
+
+async fn install(root: &Path, names: &[&str], report: impl Fn(String)) -> Result<(), String> {
+    fs::create_dir_all(root).map_err(|e| e.to_string())?;
+    for name in names {
+        if !ASSETS.iter().any(|a| a.stage == *name) {
+            return Err(format!("Unknown model {name}"));
+        }
+    }
+    let client = download_client()?;
+    if names.contains(&"parakeet") {
+        parakeet::install(root, &client, &report).await?;
+    }
     for asset in ASSETS.iter().filter(|a| names.contains(&a.stage)) {
         let target = root.join(asset.name);
         report(format!("Checking {}", asset.name));
@@ -183,41 +323,7 @@ async fn install(root: &Path, names: &[&str], report: impl Fn(String)) -> Result
         } else {
             format!("https://huggingface.co/{}/{}", asset.source, asset.name)
         };
-        let mut response = client
-            .get(url)
-            .send()
-            .await
-            .and_then(|r| r.error_for_status())
-            .map_err(|e| {
-                format!(
-                    "Could not download {}. Check access to Hugging Face and retry. {}",
-                    asset.name,
-                    e.without_url()
-                )
-            })?;
-        let mut temp = tempfile::NamedTempFile::new_in(root).map_err(|e| e.to_string())?;
-        let total = response
-            .content_length()
-            .map(|n| format!(" of {} MB", n / 1_000_000))
-            .unwrap_or_default();
-        let mut size = 0;
-        let mut next = 0;
-        while let Some(block) = response
-            .chunk()
-            .await
-            .map_err(|_| "Download interrupted. Retry setup.")?
-        {
-            temp.write_all(&block).map_err(|e| e.to_string())?;
-            size += block.len();
-            if size >= next {
-                report(format!(
-                    "Downloading {} – {} MB{total}",
-                    asset.name,
-                    size / 1_000_000
-                ));
-                next = size + 4_000_000;
-            }
-        }
+        let temp = download(&client, root, &url, asset.name, usize::MAX, &report).await?;
         if asset.name == PROMPT {
             let card = fs::read_to_string(temp.path()).map_err(|e| e.to_string())?;
             fs::write(temp.path(), prompt(&card)?).map_err(|e| e.to_string())?;
@@ -264,6 +370,54 @@ pub async fn prepare(profile: &Profile, report: impl Fn(String)) -> Result<(), S
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sha2::{Digest, Sha256};
+
+    #[test]
+    fn deletion_is_limited_to_one_model_and_its_companions() {
+        let root = tempfile::tempdir().unwrap();
+        for asset in ASSETS {
+            fs::write(root.path().join(asset.name), b"test").unwrap();
+        }
+        let dir = root.path().join(runtime::DIR);
+        fs::create_dir(&dir).unwrap();
+        for (name, _) in runtime::FILES {
+            fs::write(dir.join(name), b"invalid").unwrap();
+        }
+        assert!(runtime::present(&dir));
+        assert!(!runtime::ready(&dir));
+        fs::write(dir.join("unrelated"), b"keep").unwrap();
+        fs::write(root.path().join("notes"), b"keep").unwrap();
+        assert!(remove_files(root.path(), "../notes").is_err());
+        remove_files(root.path(), "parakeet").unwrap();
+        assert!(
+            runtime::FILES
+                .iter()
+                .all(|(name, _)| !dir.join(name).exists())
+        );
+        assert!(dir.join("unrelated").is_file());
+        remove_files(root.path(), "speakoflow").unwrap();
+        for asset in ASSETS {
+            assert_eq!(
+                root.path().join(asset.name).exists(),
+                !matches!(asset.stage, "parakeet" | "speakoflow")
+            );
+        }
+        assert!(root.path().join("notes").is_file());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn runtime_symlinks_are_never_followed() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let file = outside.path().join(runtime::API);
+        fs::write(&file, b"keep").unwrap();
+        let dir = root.path().join(runtime::DIR);
+        std::os::unix::fs::symlink(outside.path(), &dir).unwrap();
+        assert!(!runtime::present(&dir));
+        assert!(remove_files(root.path(), "parakeet").is_err());
+        assert!(file.is_file());
+    }
 
     #[test]
     fn only_active_validated_models_are_installed() {
@@ -331,6 +485,7 @@ mod tests {
         install(dir.path(), &["whisper"], |s| println!("{s}"))
             .await
             .unwrap();
+        assert!(!dir.path().join(runtime::DIR).exists());
         install(dir.path(), &["whisper"], |s| {
             assert!(s.starts_with("Checking"))
         })
