@@ -67,26 +67,60 @@ nav a:hover::after { transform: scaleX(1) }
 .hamburger { display: none }
 .intro { padding: calc(39 * var(--scale)) 0 calc(44 * var(--scale)) }
 .version {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   margin: 0 auto;
   width: fit-content;
-  height: 31px;
-  gap: 5px;
-  color: #254339;
-  font-size: 14px;
-  font-weight: 530;
-  letter-spacing: -.015em;
+  min-height: 34px;
+  padding: 6px 14px 6px 17px;
+  gap: 6px;
+  border: 1px solid #ffffffcc;
+  border-radius: 999px;
+  color: #1a3e38;
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: -.01em;
+  background: linear-gradient(116deg, #eafcf6ac, #fafcff96 48%, #d5ecffad);
+  box-shadow: inset 0 1px 2px #fff9, inset 0 -1px 3px #7daebe24,
+    0 2px 4px #22484d0d, 0 5px 15px -5px #31536925;
+  transition: transform .25s, box-shadow .25s;
+}
+/* Keep the reflection behind the type, with a long pause between passes. */
+.version::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -2px 0;
+  pointer-events: none;
+  background: linear-gradient(112deg, transparent 28%, #fff5 38%, #fff 44%,
+    #ffffffe6 48%, #fff5 52%, transparent 57%, #fff9 60%, transparent 69%);
+  transform: translateX(-85%);
+  animation: sheen 5.8s ease-in-out .35s infinite;
 }
 .version span {
   line-height: 1;
-  font-weight: 620;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
-  padding-right: 12px;
-  margin-right: 7px;
-  border-right: 1px solid #183e394d;
+  padding-right: 11px;
+  margin-right: 5px;
+  border-right: 1px solid #183e3940;
 }
-.version svg { transition: transform .2s }
-.version:hover svg { transform: translate(2px,-2px) }
-.version:hover { color: #071f17 }
+.version svg { transition: transform .25s }
+.version:is(:hover,:focus-visible) {
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 3px white, 0 4px 16px #1c555123;
+}
+.version:is(:hover,:focus-visible) svg { transform: translate(1.5px,-1.5px) }
+.version:is(:hover,:focus-visible)::before { animation: polish 1s ease-out forwards }
+@keyframes sheen {
+  0% { transform: translateX(-85%) }
+  28%,100% { transform: translateX(85%) }
+}
+@keyframes polish {
+  from { transform: translateX(-85%) }
+  to { transform: translateX(85%) }
+}
 h1, h2 { font: 400 1em/.94 var(--serif); letter-spacing: -.044em }
 h1 { font-size: min(9vw,calc(105 * var(--scale))); letter-spacing: -.029em; line-height: 1.018; margin: calc(17 * var(--scale)) auto 0; text-wrap: balance }
 em { color: var(--accent) }
@@ -202,7 +236,7 @@ em { color: var(--accent) }
       url('/meadow-portrait.webp') center bottom / 100% 166% no-repeat;
   }
   .intro { padding: clamp(34px,6svh,68px) 0 65px }
-  .version { font-size: 13px }
+  .version { font-size: 12px; min-height: 32px }
   h1 { font-size: min(16.6vw,94px); line-height: 1.03; margin-top: 20px }
   .intro > p { width: min(88%,430px); margin-top: 22px; line-height: 1.48; text-wrap: balance; font-size: clamp(16px,3.6vw,18px) }
   .intro > p br { display: none }
