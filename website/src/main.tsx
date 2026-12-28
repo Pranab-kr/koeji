@@ -5,6 +5,7 @@ import { FaGithub } from 'react-icons/fa6'
 import icon from '../../crates/ui/icon.svg'
 import { downloads, version } from './platform'
 import { VoiceSample } from './VoiceSample'
+import { Meadow } from './Meadow'
 import { Guide } from './Guide'
 import '@fontsource-variable/dm-sans/wght.css'
 import '@fontsource/instrument-serif/latin-400.css'
@@ -70,7 +71,7 @@ function App() {
     <>
       <main>
         <section className="hero" id="home">
-          <div className="landscape" />
+          <Meadow />
           <Header />
           <div className="intro">
             <a className="version" href={downloads.release}>
@@ -79,9 +80,10 @@ function App() {
               <ArrowUpRight size={14} />
             </a>
             <h1>
-              Speak naturally.
-              <br />
-              Write <em>effortlessly.</em>
+              <span>Speak naturally.</span>{' '}
+              <span>
+                Write <em>effortlessly.</em>
+              </span>
             </h1>
             <p>
               Koeji turns speech into clean text in any app. <br />

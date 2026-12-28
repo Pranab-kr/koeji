@@ -1,0 +1,60 @@
+#version 300 es
+precision highp float;
+
+in vec2 uv;
+uniform float seconds;
+uniform float breeze;
+out vec4 color;
+
+float hash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973));
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+
+float noise(vec2 p) {
+  vec2 cell = floor(p);
+  vec2 f = fract(p);
+  f = f*f*(3. - 2.*f);
+  return mix(
+    mix(hash(cell), hash(cell + vec2(1,0)), f.x),
+    mix(hash(cell + vec2(0,1)), hash(cell + vec2(1)), f.x),
+    f.y
+  );
+}
+
+void main() {
+  // The hill line sits in the lower third. Compress the noise in depth
+  // to give the drifting pools of light a ground plane.
+  vec2 p = vec2(uv.x, 1. - uv.y);
+  float t = seconds * .13;
+  float land = smoothstep(.62, .83, p.y);
+  vec2 field = vec2(p.x * 5. - t, 2. / max(.2, p.y - .46));
+  float clouds = .68 * noise(field) + .32 * noise(field*2.7 + t*.3);
+  float shadow = smoothstep(.45, .8, clouds) * land;
+
+  // Light radiates from a break in the clouds on the right.
+  vec2 ray = p - vec2(.947 + breeze*.014, .065);
+  float angle = atan(-ray.x, max(.01,ray.y));
+  float fan = smoothstep(.04,.41,angle) * (1. - smoothstep(.54,1.04,angle));
+  float bands = noise(vec2(angle*15. + sin(t)*.56, t*.58)) * .7
+              + noise(vec2(angle*63. + t, t*.4)) * .3;
+  float shaft = fan * smoothstep(.35,.86,bands) * smoothstep(.03,.27,ray.y)
+              * (1. - smoothstep(.5,1.1,ray.y));
+  float glow = 1. - smoothstep(0.,.32,length(ray));
+  float warmth = .09*glow + .17*shaft + .07*(1.-shadow)*land;
+
+  // A bank of morning mist recedes in a single pass at first paint.
+  float dawn = smoothstep(0., 2.15, seconds);
+  float front = p.y*.54 + (1.-p.x)*.33 + clouds*.29;
+  float mist = smoothstep(dawn*2. - .8, dawn*2. + .24, front);
+  float dust = (hash(gl_FragCoord.xy) - .5) / 255.;
+  float shade = .12*shadow;
+  vec3 sun = vec3(1.,.94,.69);
+  vec3 haze = vec3(.995,.985,.91);
+  vec3 cool = vec3(.04,.24,.29);
+  // Premultiplied alpha lets the artwork remain the static CSS background.
+  color = vec4(mix(sun*warmth + cool*shade, haze, mist*.38),
+               mix(warmth + shade, 1., mist*.38));
+  color.rgb = clamp(color.rgb + dust, vec3(0.), vec3(color.a));
+}

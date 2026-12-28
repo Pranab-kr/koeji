@@ -1,0 +1,82 @@
+.landscape { overflow: hidden; pointer-events: none }
+.landscape canvas { display: block; width: 100%; height: 100% }
+.hero h1 > span { display: block }
+.seeds { position: absolute; inset: 0; overflow: hidden }
+.seeds use {
+  transform-box: fill-box;
+  transform-origin: 50% 28%;
+  animation: carry 16s linear infinite, sway 3.9s ease-in-out infinite alternate;
+}
+.seeds use:nth-of-type(2) { animation-delay: -10s, -2s; scale: .68 }
+.seeds use:nth-of-type(3) { animation-delay: -7s, -1s; scale: 1.2; filter: blur(.65px) }
+.seeds use:nth-of-type(4) { animation-delay: -3s, -3s; scale: .73 }
+.seeds use:nth-of-type(5) { animation-delay: -4s, -.6s; scale: .53 }
+@keyframes carry {
+  0% { translate: 0 0; opacity: 0 }
+  20% { opacity: .87 }
+  38% { translate: 9vw -10vh }
+  62% { translate: 15vw -12vh; opacity: .82 }
+  100% { translate: 24vw -28vh; opacity: 0 }
+}
+@keyframes sway {
+  from { rotate: -18deg }
+  to { rotate: 45deg }
+}
+@media (max-width: 760px) {
+  .seeds use { opacity: .72 }
+  .seeds use:nth-of-type(2), .seeds use:nth-of-type(4) { display: none }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landscape canvas, .seeds { display: none }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero {
+    --settle: cubic-bezier(.18,.82,.22,1);
+  }
+  .landscape { animation: morning 1.35s ease-out backwards }
+  .hero header { animation: arrive .67s var(--settle) backwards }
+  .hero .version { animation: arrive .65s .08s var(--settle) backwards }
+  .hero h1 > span { animation: line-rise .84s .06s var(--settle) backwards }
+  .hero h1 > span + span { animation-delay: .2s }
+  .intro > p { animation: arrive .72s .34s var(--settle) backwards }
+  .actions > .download { animation: arrive .58s .44s var(--settle) backwards }
+  .actions > .play { animation: arrive .58s .51s var(--settle) backwards }
+  .recorder { animation: unmute .76s .57s cubic-bezier(.2,.9,.23,1.12) backwards }
+  .recorder .wave { animation: soundcheck .75s .68s var(--settle) backwards }
+  .recorder[data-state=idle] + .paper { animation: arrive .68s .79s var(--settle) backwards }
+  .hero:focus-within :is(header, .version, .download, .play, .recorder, .paper) { opacity: 1 !important; translate: none !important; scale: 1 !important }
+  @supports (animation-timeline: view()) {
+    .wrap > :is(.stage,.example), .details article, .steps li, .close h2 {
+      animation: page-rise linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 38%;
+    }
+  }
+}
+@keyframes line-rise {
+  from { translate: 0 .56em; clip-path: inset(-20% 0 67%); opacity: 0 }
+  62% { opacity: 1 }
+  to { translate: 0; clip-path: inset(-20% 0 -25%) }
+}
+@keyframes morning {
+  from { opacity: .52 }
+  to { opacity: 1 }
+}
+@keyframes arrive {
+  from { opacity: 0; translate: 0 15px }
+  to { opacity: 1; translate: 0 }
+}
+@keyframes unmute {
+  from { opacity: 0; translate: 0 12px; scale: .86 }
+  50% { opacity: 1 }
+  to { translate: 0; scale: 1 }
+}
+@keyframes soundcheck {
+  from { scale: 1 .05 }
+  53% { scale: 1 1.2 }
+  to { scale: 1 1 }
+}
+@keyframes page-rise {
+  from { opacity: .23; translate: 0 18px }
+  to { opacity: 1; translate: 0 }
+}
