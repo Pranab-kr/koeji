@@ -167,6 +167,35 @@ function WaveReveal() {
   )
 }
 
+const seeds: {
+  x: string
+  y: string
+  scale: number
+  carry: number
+  delay: number
+  sway: number
+  swayDelay: number
+  near?: boolean
+  desktopOnly?: boolean
+}[] = [
+  { x: '2%', y: '86%', scale: 1, carry: 16, delay: 0, sway: 3.9, swayDelay: 0 },
+  { x: '8%', y: '68%', scale: 0.85, carry: 17.5, delay: -10, sway: 4.2, swayDelay: -2, desktopOnly: true },
+  { x: '64%', y: '90%', scale: 1.22, carry: 15.5, delay: -7, sway: 3.7, swayDelay: -1, near: true },
+  { x: '71%', y: '60%', scale: 0.9, carry: 16.8, delay: -3, sway: 4.1, swayDelay: -3 },
+  { x: '16%', y: '94%', scale: 0.78, carry: 19, delay: -4, sway: 4.6, swayDelay: -0.6, desktopOnly: true },
+  { x: '3%', y: '46%', scale: 0.95, carry: 17, delay: -5.5, sway: 4.3, swayDelay: -1.7 },
+  { x: '14%', y: '36%', scale: 0.8, carry: 18.5, delay: -12.5, sway: 4.5, swayDelay: -2.3 },
+  { x: '22%', y: '58%', scale: 1.08, carry: 15.2, delay: -8.2, sway: 3.5, swayDelay: -0.9, desktopOnly: true },
+  { x: '32%', y: '78%', scale: 0.92, carry: 16.4, delay: -13.8, sway: 3.8, swayDelay: -2.9 },
+  { x: '44%', y: '42%', scale: 0.76, carry: 19.5, delay: -6.4, sway: 4.8, swayDelay: -1.3, desktopOnly: true },
+  { x: '52%', y: '66%', scale: 0.88, carry: 16, delay: -11.2, sway: 4.0, swayDelay: -2.1 },
+  { x: '58%', y: '38%', scale: 1.02, carry: 17.2, delay: -2.2, sway: 3.6, swayDelay: -0.4 },
+  { x: '66%', y: '50%', scale: 1.18, carry: 14.8, delay: -9.4, sway: 3.4, swayDelay: -1.8, near: true, desktopOnly: true },
+  { x: '78%', y: '74%', scale: 0.96, carry: 15.8, delay: -14.2, sway: 4.1, swayDelay: -2.6, desktopOnly: true },
+  { x: '82%', y: '42%', scale: 0.84, carry: 18, delay: -4.8, sway: 4.4, swayDelay: -1.1, desktopOnly: true },
+  { x: '-1%', y: '60%', scale: 1.26, carry: 14.4, delay: -7.8, sway: 3.6, swayDelay: -2.4, near: true },
+]
+
 export function Meadow() {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
@@ -211,11 +240,24 @@ export function Meadow() {
             </g>
           </g>
         </defs>
-        <use href="#dandelion" x="2%" y="86%" />
-        <use href="#dandelion" x="8%" y="70%" />
-        <use href="#dandelion" x="64%" y="92%" />
-        <use href="#dandelion" x="71%" y="63%" />
-        <use href="#dandelion" x="15%" y="98%" />
+        {seeds.map((seed, index) => (
+          <use
+            key={index}
+            href="#dandelion"
+            x={seed.x}
+            y={seed.y}
+            className={[seed.near && 'near', seed.desktopOnly && 'desktop-only']
+              .filter(Boolean)
+              .join(' ') || undefined}
+            style={
+              {
+                scale: String(seed.scale),
+                animationDuration: `${seed.carry}s, ${seed.sway}s`,
+                animationDelay: `${seed.delay}s, ${seed.swayDelay}s`,
+              } as CSSProperties
+            }
+          />
+        ))}
       </svg>
       <WaveReveal />
     </div>

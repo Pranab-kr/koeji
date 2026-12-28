@@ -1,4 +1,11 @@
 .landscape { overflow: hidden; pointer-events: none }
+.landscape::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: clamp(80px, 11svh, 120px);
+  background: linear-gradient(to bottom, transparent, #fbfbf72b 30%, #fbfbf7d9 78%, #fbfbf7);
+}
 .landscape canvas { display: block; width: 100%; height: 100% }
 .landscape .fallback {
   opacity: 0;
@@ -16,10 +23,7 @@
   transform-origin: 50% 28%;
   animation: carry 16s linear infinite, sway 3.9s ease-in-out infinite alternate;
 }
-.seeds use:nth-of-type(2) { animation-delay: -10s, -2s; scale: .68 }
-.seeds use:nth-of-type(3) { animation-delay: -7s, -1s; scale: 1.2; filter: blur(.65px) }
-.seeds use:nth-of-type(4) { animation-delay: -3s, -3s; scale: .73 }
-.seeds use:nth-of-type(5) { animation-delay: -4s, -.6s; scale: .53 }
+.seeds use.near { filter: blur(.65px) }
 @keyframes carry {
   0% { translate: 0 0; opacity: 0 }
   20% { opacity: .87 }
@@ -33,7 +37,7 @@
 }
 @media (max-width: 760px) {
   .seeds use { opacity: .72 }
-  .seeds use:nth-of-type(2), .seeds use:nth-of-type(4) { display: none }
+  .seeds use.desktop-only { display: none }
 }
 @media (prefers-reduced-motion: reduce) {
   .landscape canvas, .seeds { display: none }
@@ -53,6 +57,7 @@
   .wave-reveal {
     display: block;
     position: absolute;
+    z-index: 1;
     inset: 0;
     visibility: hidden;
     animation: uncover 1.18s backwards;

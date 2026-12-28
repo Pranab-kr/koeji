@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { BookOpen, Cloud, HardDrive, Plus } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { BookOpen, Check, Cloud, Copy, HardDrive, Plus } from 'lucide-react'
 import { FaLinux, FaWindows } from 'react-icons/fa6'
 import DictationDemo from './demo/DictationDemo'
 import { detectPlatform, downloads, type Platform } from './platform'
@@ -30,6 +30,163 @@ const styles = [
   ],
 ]
 
+function Switch<T extends string | number>({
+  label,
+  options,
+  selected,
+  onSelect,
+}: {
+  label: string
+  options: { value: T; label: ReactNode }[]
+  selected: T
+  onSelect: (value: T) => void
+}) {
+  const track = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const group = track.current!
+    const active = group.querySelector<HTMLButtonElement>('[aria-pressed=true]')!
+    function measure() {
+      const bounds = active.getBoundingClientRect()
+      group.style.setProperty('--left', bounds.left - group.getBoundingClientRect().left + 'px')
+      group.style.setProperty('--width', bounds.width + 'px')
+    }
+    measure()
+    // A font or breakpoint change can shift the active button without resizing it.
+    const observer = new ResizeObserver(measure)
+    group.querySelectorAll('button').forEach((button) => observer.observe(button))
+    return () => observer.disconnect()
+  }, [selected])
+
+  return (
+    <div className="switch" ref={track} role="group" aria-label={label}>
+      {options.map((option) => (
+        <button
+          type="button"
+          key={option.value}
+          aria-pressed={selected === option.value}
+          onClick={() => onSelect(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Command({ children }: { children: string }) {
+  const code = useRef<HTMLElement>(null)
+  const [feedback, setFeedback] = useState('')
+  const timeout = useRef<number>(undefined)
+  useEffect(() => () => clearTimeout(timeout.current), [])
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(children)
+      setFeedback('Copied')
+    } catch {
+      if (!code.current) return
+      window.getSelection()?.selectAllChildren(code.current)
+      setFeedback('Selected — copy manually')
+    }
+    clearTimeout(timeout.current)
+    timeout.current = window.setTimeout(() => setFeedback(''), 2000)
+  }
+
+  return (
+    <div className="command">
+      <code ref={code}>{children}</code>
+      <button
+        type="button"
+        onClick={copy}
+        aria-label={`Copy command ${children}`}
+        title="Copy command"
+      >
+        {feedback === 'Copied' ? <Check size={17} /> : <Copy size={16} />}
+      </button>
+      <span role="status">{feedback}</span>
+    </div>
+  )
+}
+
+function LinuxInstall({ arch, onToggle }: { arch: boolean; onToggle: () => void }) {
+  const archive = downloads.linux.split('/').pop()!
+  const pkg = downloads.arch.split('/').pop()!
+  const panels = useRef<HTMLDivElement>(null)
+  const standardPane = useRef<HTMLDivElement>(null)
+  const archPane = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const container = panels.current
+    const active = arch ? archPane.current : standardPane.current
+    if (!container || !active) return
+    const sync = () => {
+      container.style.height = active.offsetHeight + 'px'
+    }
+    sync()
+    const observer = new ResizeObserver(sync)
+    observer.observe(active)
+    return () => observer.disconnect()
+  }, [arch])
+
+  return (
+    <>
+      <div className="step-head">
+        <h3>Install Koeji for Linux</h3>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={arch}
+          className="arch-toggle"
+          onClick={onToggle}
+        >
+          <span>Arch Linux</span>
+          <span className="arch-track" aria-hidden="true">
+            <span className="arch-thumb" />
+          </span>
+        </button>
+      </div>
+      <div className="linux-panels" ref={panels}>
+        <div
+          ref={standardPane}
+          className="linux-pane"
+          data-variant="standard"
+          data-active={!arch}
+          aria-hidden={arch}
+          inert={arch}
+        >
+          <p>
+            Download the <a href={downloads.linux}>x86_64 archive</a>. Open a terminal in your
+            download folder and extract it with Zstandard.
+          </p>
+          <Command>{`tar --zstd -xf ${archive}`}</Command>
+          <p>Start Koeji from the extracted folder.</p>
+          <Command>{`cd ${archive.replace(/\.tar\.zst$/, '')} && ./koeji`}</Command>
+        </div>
+        <div
+          ref={archPane}
+          className="linux-pane"
+          data-variant="arch"
+          data-active={arch}
+          aria-hidden={!arch}
+          inert={!arch}
+        >
+          <p>
+            Download the <a href={downloads.arch}>Arch package</a> for a native install. Open a
+            terminal in your download folder and install it with pacman.
+          </p>
+          <Command>{`sudo pacman -U ./${pkg}`}</Command>
+          <p>Open Koeji from your app menu or start it from a terminal.</p>
+          <Command>koeji</Command>
+        </div>
+      </div>
+      <p className="linux-help">
+        See the <a href={linuxGuide}>Linux desktop guide</a> for dependencies and shortcuts.
+      </p>
+    </>
+  )
+}
+
 function Features() {
   const [style, select] = useState(1)
   return (
@@ -38,13 +195,12 @@ function Features() {
       <h2>
         One thought, <em>four ways.</em>
       </h2>
-      <div className="switch" role="group" aria-label="Rewrite style">
-        {styles.map(([name], i) => (
-          <button key={name} aria-pressed={style === i} onClick={() => select(i)}>
-            {name}
-          </button>
-        ))}
-      </div>
+      <Switch
+        label="Rewrite style"
+        selected={style}
+        onSelect={select}
+        options={styles.map(([label], value) => ({ label, value }))}
+      />
       <div className="example" aria-live="polite">
         <div key={style}>{styles[style][2]}</div>
         <p>{styles[style][1]}</p>
@@ -81,6 +237,7 @@ function Features() {
 
 function Setup() {
   const [platform, select] = useState<Platform>(detectPlatform() ?? 'windows')
+  const [arch, setArch] = useState(false)
   const windows = platform === 'windows'
   return (
     <section id="setup" className="wrap two">
@@ -90,33 +247,45 @@ function Setup() {
           Your first <br />
           <em>dictation.</em>
         </h2>
-        <div className="switch" role="group" aria-label="Setup instructions">
-          <button aria-pressed={windows} onClick={() => select('windows')}>
-            <FaWindows /> Windows
-          </button>
-          <button aria-pressed={!windows} onClick={() => select('linux')}>
-            <FaLinux /> Linux
-          </button>
-        </div>
+        <Switch<Platform>
+          label="Setup instructions"
+          selected={platform}
+          onSelect={select}
+          options={[
+            {
+              value: 'windows',
+              label: (
+                <>
+                  <FaWindows /> Windows
+                </>
+              ),
+            },
+            {
+              value: 'linux',
+              label: (
+                <>
+                  <FaLinux /> Linux
+                </>
+              ),
+            },
+          ]}
+        />
       </div>
       <ol className="steps" aria-live="polite">
         <li>
-          <h3>Install Koeji for {windows ? 'Windows' : 'Linux'}</h3>
           {windows ? (
-            <p>
-              Run the <a href={downloads.windows}>x64 installer</a> and open Koeji from Start.
-              Windows builds are unsigned. Check the <a href={downloads.checksums}>SHA256SUMS</a>{' '}
-              and install the{' '}
-              <a href="https://aka.ms/vs/17/release/vc_redist.x64.exe">Visual C++ x64 runtime</a> if
-              needed.
-            </p>
+            <>
+              <h3>Install Koeji for Windows</h3>
+              <p>
+                Run the <a href={downloads.windows}>x64 installer</a> and open Koeji from Start.
+                Windows builds are unsigned. Check the <a href={downloads.checksums}>SHA256SUMS</a>{' '}
+                and install the{' '}
+                <a href="https://aka.ms/vs/17/release/vc_redist.x64.exe">Visual C++ x64 runtime</a>{' '}
+                if needed.
+              </p>
+            </>
           ) : (
-            <p>
-              Extract the <a href={downloads.linux}>x86_64 archive</a> with{' '}
-              <code>tar --zstd -xf {downloads.linux.split('/').pop()}</code> and run{' '}
-              <code>./koeji</code> in the extracted folder. See the{' '}
-              <a href={linuxGuide}>Linux desktop guide</a> for dependencies and shortcuts.
-            </p>
+            <LinuxInstall arch={arch} onToggle={() => setArch((value) => !value)} />
           )}
         </li>
         <li>
