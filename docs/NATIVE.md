@@ -1,9 +1,15 @@
-# Native migration and acceptance plan
+# Native inference
 
-Reference revision 3d81e0a. Keep the SQLite schema, CLI, IPC protocol, credential store, delivery logic, audio gate and GPUI recording pill. Application code is Rust. The build links native libraries including SQLite, whisper.cpp, sherpa-onnx and llama.cpp.
+Koeji uses separate speech and rewrite workers. Whisper and llama.cpp currently use incompatible GGML backend interfaces. Keep their Vulkan code separate. CPU inference is available for both stages, and the Parakeet runtime loads only when selected. See [architecture](ARCHITECTURE.md) and [verification](TESTING.md).
 
-1. Move model setup into Rust. Reuse existing file names, pinned hashes, portable directories and profile keys. Verify cached weights offline. Stage downloads beside the destination and replace only after verification. Test corruption, interrupted downloads, missing companions and Raw mode.
-2. Keep one process per inference request. Run the two speech engines in koeji-speech and GGUF generation in koeji-rewrite to isolate different versions of GGML. Keep audio and text on pipes, strip provider credentials, enforce deadlines and kill on cancellation. Compare both speech engines and all three rewriters on the same WAV. Check empty audio, Unicode, deadlines, negation and truncated generations.
-3. Replace the dashboard with GPUI. Match the two palettes, 1040 × 740 layout, 780 × 560 minimum, compact breakpoint, icons, 67 bars and animated states. Compare all five pages against the reference in light and dark mode. Check shortcut capture, modal dismissal, keyboard selection, drafts, retry, search, copy, original text, retention, vocabulary previews and the 52-week grid.
-4. Exercise the single instance, tray reopen, quit, simulated start/stop/cancel, key conflicts, focus preservation and paste into a disposable editor. Repeat on Windows, X11 and Wayland. Measure frame times on real GPUs during model setup and recording. Record median and p95 intervals against the reference at 60 and 120 Hz.
-5. Build and inspect portable archives and the Arch package. Test fresh installation and upgrade with existing history, models and credentials. Verify no WebView, Node, uv or Python setup is required. Keep platform and model checks marked pending until exercised.
+## Updating the optional Parakeet runtime
+
+The [Sherpa ONNX v2.0.4 C API](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/sherpa-onnx/c-api/c-api.h) defines the offline recognizer types in `crates/speech/src/parakeet/api.rs`. The checked-in x64 bindings keep builds independent of upstream downloads. Regenerate them with bindgen 0.72.1 from the matching header, preserve the attribution and run Rustfmt.
+
+```sh
+bindgen c-api.h --allowlist-function 'SherpaOnnx(CreateOfflineRecognizer|DestroyOfflineRecognizer|CreateOfflineStream|DestroyOfflineStream|AcceptWaveformOffline|DecodeOfflineStream|GetOfflineStreamResultAsJson|DestroyOfflineStreamResultJson)' \
+  --no-derive-debug --no-derive-copy --no-doc-comments --no-layout-tests \
+  --dynamic-loading Sherpa --dynamic-link-require-all --wrap-unsafe-ops
+```
+
+Update the versioned directory, archive names and SHA-256 values in `crates/parakeet_runtime.rs` along with the release URL. Check both upstream x64 CPU-only no-TTS archives, including their import dependencies and individual library hashes. Only explicitly listed files are installed. Retest setup, repair, offline transcription, worker reuse and deletion on Linux and Windows before release.

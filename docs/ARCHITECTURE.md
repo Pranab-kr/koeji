@@ -1,8 +1,8 @@
-# Proposed architecture
+# Architecture
 
-## Decisions and experiments
+## Runtime
 
-GPUI renders the dashboard and the non-activating overlay. A separate activation socket brings the existing dashboard forward on a second launch. Closing the dashboard leaves hotkeys, tray actions and the daemon running. Quitting sends the daemon an IPC command. Each local inference stage runs in a separate process with piped input and UTF-8 output. The daemon cancels a pending request by dropping the child. Only the installer contacts Hugging Face.
+GPUI renders the dashboard and the non-activating overlay. A separate activation socket brings the existing dashboard forward on a second launch. Closing the dashboard leaves hotkeys, tray actions and the daemon running. Quitting sends the daemon an IPC command. Each local inference stage runs in a separate process. The daemon owns its lifetime and kills the children when a job is cancelled. With caching enabled, worker processes begin loading weights when microphone capture starts. The speech gate runs before audio is sent. Workers create new decoding state for each request. In persistent mode a worker writes `KJ01` when ready. Each request (WAV or JSON) and UTF-8 response has a little-endian u32 byte count. Closing stdin ends the worker. The default idle timeout is five minutes after the last job. Changing the model or hardware preference invalidates the cache. The dashboard asks the daemon to unload idle workers before removing files. Only setup contacts Hugging Face for weights and GitHub for the optional Parakeet runtime. The speech worker checks the runtime file hashes before loading it. Whisper and rewriting use separate GGML backend interfaces (versions 2 and 3 respectively), so each has its own Vulkan implementation.
 
 ## Components
 
@@ -30,19 +30,19 @@ Idle -> Recording -> Transcribing -> Applying rules -> [Rewriting] -> Delivering
 
 Allow one active recording. Ignore repeated start or stop commands that do not apply. Cancel stops capture and invalidates outstanding work. Discard late responses by session ID. Keep the last completed text independent of the active recording.
 
-- Capture with a candidate such as cpal at the device rate. Convert to the provider's accepted format outside the audio callback. Bound the buffer and tell the user when the limit is reached.
-- Separate transcription (audio to text) from rewriting (text and profile to text). Each stage selects Groq, OpenAI, Gemini or a compatible endpoint. Settings store the complete profile together. Tests exercise both stages against a loopback HTTP server.
+- Capture with CPAL at the device rate. Convert to the provider's accepted format outside the audio callback. Bound the buffer and tell the user when the limit is reached.
+- Separate transcription (audio to text) from rewriting (text and profile to text). Each stage selects a local model, Groq, OpenAI, Gemini or a compatible endpoint. Settings store the complete profile together. Tests exercise both stages against a loopback HTTP server.
 - Preserve raw text. Match whole phrases longest first in one pass. Protect literal snippet expansions using placeholders and validate their return before substitution. On missing placeholders, timeout or empty rewrite, offer the pre-rewrite text.
 - Store one result per session when history is available. Delivery retries reuse it. A database failure must still allow Copy.
 - Keep local models optional. Never switch from a local stage to a remote service silently.
 
 ## Delivery
 
-| Desktop | Trigger candidate | Delivery experiment |
+| Desktop | Trigger | Delivery |
 | --- | --- | --- |
 | Windows | Registered global hotkey | Track foreground window, detect elevated (UIPI) targets and known non-editable controls (passwords, desktop/taskbar, chrome buttons, read-only fields), release held modifiers, and send timed `Ctrl+V` (`Ctrl+Shift+V` / `Shift+Insert` for terminals) with serialized clipboard save/restore |
 | Hyprland Wayland | Compositor binding invoking `koeji toggle` | Check `hyprctl -j activewindow` (`address`, `class`, `initialClass`, `terminal` tags), use `wl-copy`/`wl-paste` with bounded process-group reads and restore, wait for held modifiers when `/dev/input` is readable, and dispatch shortcuts via `hyprctl` (`send_shortcut`/`sendshortcut`) with `wtype`/`dotool`/`ydotool` fallback and a keyboard-inactive overlay layer-shell pill |
-| KDE X11 | KDE command shortcut | Check active window and `WM_CLASS`, use `xclip`/`xsel` with bounded save/restore and `xdotool` (with modifier keyup cleanup and `dotool`/`ydotool` fallback) with an override-redirect popup |
+| KDE X11 | Global shortcut or KDE command shortcut | Check active window and `WM_CLASS`, use `xclip`/`xsel` with bounded save/restore and `xdotool` (with modifier keyup cleanup and `dotool`/`ydotool` fallback) with an override-redirect popup |
 
 Capture the target at start and recheck at delivery. If focus moved, the field is known to be unsuitable, or injection is unavailable, offer Copy and Retry. A successful helper exit only means the shortcut was sent. Keep Copy last accessible when insertion cannot be verified. Never auto-retry an uncertain paste.
 
@@ -50,7 +50,7 @@ For clipboard paste, preserve supported prior content and restore it only after 
 
 ## Data lifecycle
 
-Phase 2 stores completed sessions as SQLite rows with a unique ID, UTC creation time, duration, Groq model, optional cleanup model, cleanup failure flag, raw text, final text and final word count. The daemon writes once per completed session. Copy and Retry never insert rows. Search reads both text fields directly and uses case-insensitive literal matching. Settings have their own table.
+Koeji stores completed sessions as SQLite rows with a unique ID, UTC creation time, duration, transcription model, optional cleanup model, cleanup failure flag, raw text, final text and final word count. The daemon writes once per completed session. Copy and Retry never insert rows. Search reads both text fields directly and uses case-insensitive literal matching. Settings have their own table.
 
 The dashboard and daemon open the same per-user database with a versioned migration. SQLite data_version detects changes from the other process. The simulator has a separate database. The daemon reads the latest retained row for Copy last, with an in-memory fallback when saving fails. The dashboard uses local dates for the Monday-to-Sunday heatmap. Expiry runs on open, hourly in the daemon and when changing retention.
 

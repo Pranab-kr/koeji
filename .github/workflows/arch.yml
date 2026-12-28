@@ -67,3 +67,4 @@ jobs:
           name: ${{ env.PACKAGE }}-arch-x86_64
           path: ${{ runner.temp }}/arch/${{ env.PACKAGE }}-[0-9]*.pkg.tar.zst
           if-no-files-found: error
+          compression-level: 0

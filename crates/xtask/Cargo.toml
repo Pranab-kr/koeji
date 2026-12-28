@@ -1,12 +1,12 @@
 [package]
 name = "xtask"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 publish = false
 
 [dependencies]
 anyhow = "1"
 tempfile = "3"
-flate2 = "1"
+zstd = { version = "0.14", default-features = false }
 tar = "0.4"
 zip = {version="6", default-features=false, features=["deflate-flate2-zlib-rs"]}

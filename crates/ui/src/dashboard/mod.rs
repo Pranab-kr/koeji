@@ -32,7 +32,7 @@ const PAGES: [(&str, &str); 5] = [
     ("Insights", "chart-no-axes-column"),
     ("Settings", "settings-2"),
 ];
-const TABS: [&str; 4] = ["Recording", "Transcription", "Rewrite", "History"];
+const TABS: [&str; 5] = ["Recording", "Transcription", "Rewrite", "History", "Models"];
 type Cx<'a> = Context<'a, Dashboard>;
 
 #[derive(Clone)]
@@ -42,6 +42,7 @@ enum Modal {
     DeleteRule(usize),
     DeleteHistory(i64),
     RemoveKey(String),
+    DeleteModel(crate::installer::ModelFiles),
     Retention,
 }
 
@@ -348,6 +349,9 @@ impl Dashboard {
     }
 
     fn navigate(&mut self, page: usize, tab: usize, w: &mut Window, cx: &mut Cx) {
+        if (self.page, self.tab) == (page, tab) {
+            return;
+        }
         self.page = page;
         self.tab = tab;
         self.scroll.set_offset(point(px(0.), px(0.)));
@@ -451,17 +455,26 @@ impl Render for Dashboard {
             });
         }
         let settings = self.page == 4 && self.loaded;
-        let content = content
-            .when(settings, |d| d.self_center().flex_initial().min_h_0())
-            .with_animation(
-                ("page", self.page * 4 + self.tab),
-                Animation::new(Duration::from_millis(200)),
-                |d, t| {
-                    d.relative()
-                        .top(px(5. * (1. - t).powi(2)))
-                        .opacity(1. - (1. - t).powi(2))
-                },
-            );
+        // Keep the settings shell mounted when selecting tabs or saving.
+        let content = if settings {
+            content
+                .self_center()
+                .flex_initial()
+                .min_h_0()
+                .into_any_element()
+        } else {
+            content
+                .with_animation(
+                    ("page", self.page),
+                    Animation::new(Duration::from_millis(200)),
+                    |d, t| {
+                        d.relative()
+                            .top(px(5. * (1. - t).powi(2)))
+                            .opacity(1. - (1. - t).powi(2))
+                    },
+                )
+                .into_any_element()
+        };
         // Settings scrolls inside the card so the tabs and save bar stay reachable.
         let main = column().flex_1().min_w_0().h_full().pr(px(15.));
         let main = if settings {

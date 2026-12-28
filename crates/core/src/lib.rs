@@ -18,10 +18,11 @@ pub enum Command {
     Copy,
     Retry,
     Quit,
+    Unload,
 }
 
 impl Command {
-    pub const NAMES: [&'static str; 8] = [
+    pub const NAMES: [&'static str; 9] = [
         "status",
         "toggle",
         "start",
@@ -30,12 +31,15 @@ impl Command {
         "copy-last",
         "retry",
         "quit",
+        "unload",
     ];
     pub fn from_id(id: usize) -> Option<Self> {
         use Command::*;
-        [Status, Toggle, Start, Stop, Cancel, Copy, Retry, Quit]
-            .get(id)
-            .copied()
+        [
+            Status, Toggle, Start, Stop, Cancel, Copy, Retry, Quit, Unload,
+        ]
+        .get(id)
+        .copied()
     }
     pub fn parse(name: &str) -> Option<Self> {
         Self::from_id(Self::NAMES.iter().position(|s| *s == name)?)

@@ -1,26 +1,11 @@
-use anyhow::{Context, Result};
-use std::path::Path;
-/// Respect limited CPU affinity and cgroup quotas on small desktops and VMs.
-pub fn inference_threads() -> i32 {
-    std::thread::available_parallelism().map_or(4, |n| n.get().min(4) as i32)
-}
+mod parakeet;
+#[path = "../../parakeet_runtime.rs"]
+pub mod parakeet_runtime;
+pub use parakeet::load_parakeet;
 
-pub fn parakeet(path: &Path, samples: &[f32]) -> Result<String> {
-    use sherpa_onnx::{OfflineRecognizer, OfflineRecognizerConfig};
-    let file = |name: &str| path.with_file_name(name).to_str().map(str::to_owned);
-    let mut config = OfflineRecognizerConfig::default();
-    let model = &mut config.model_config;
-    model.transducer.encoder = file("encoder.int8.onnx");
-    model.transducer.decoder = file("decoder.int8.onnx");
-    model.transducer.joiner = file("joiner.int8.onnx");
-    model.tokens = file("tokens.txt");
-    model.model_type = Some("nemo_transducer".into());
-    model.num_threads = inference_threads();
-    let recognizer = OfflineRecognizer::create(&config).context("failed to load Parakeet")?;
-    let stream = recognizer.create_stream();
-    stream.accept_waveform(16000, samples);
-    recognizer.decode(&stream);
-    Ok(stream.get_result().context("decoding failed")?.text)
+/// Leave a logical CPU for the desktop on smaller machines.
+pub fn inference_threads() -> i32 {
+    std::thread::available_parallelism().map_or(1, |n| (n.get() - 1).clamp(1, 4) as i32)
 }
 
 // Match resample_poly's centered low-pass filter (10 lobes, Kaiser beta 5).

@@ -1,35 +1,41 @@
-# Native build and recovery
+# Koeji v0.1.0
 
-This branch builds Windows x64 ZIPs and Linux x86_64 tarballs. Use the existing beta 2 release notes only with that older build. Keep all three executables together with the bundled DLLs on Windows. The dashboard and CLI use `koeji`. Local transcription uses `koeji-speech` and local rewriting uses `koeji-rewrite`. The archives exclude weights and personal data.
+## Install and verify
 
-## Build
+Use the [official release](https://github.com/Pranab-kr/koeji/releases/tag/v0.1.0) for the Windows x64 installer, Windows portable ZIP, Linux x86_64 archive and native Arch package. Model weights download separately from Settings.
 
-Use the prerequisites in [README](README.md) and [Linux setup](docs/LINUX.md). Run these commands at the workspace root, choosing the package target for the host.
+1. Download the package and `SHA256SUMS` from the same release. In PowerShell, run `Get-FileHash .\koeji-0.1.0-windows-x86_64-setup.exe -Algorithm SHA256` and compare it with the matching line. On Linux, run `sha256sum --ignore-missing -c SHA256SUMS` from the download folder.
+2. Quit any running copy from the tray, including a portable copy or standalone daemon. Back up the data directory before upgrading.
+3. On Windows, run the installer for your account or extract the **entire** portable ZIP to a new directory. The application and installer are unsigned. Install the [Microsoft Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe) if required.
+4. On Linux, extract with `tar --zstd -xf koeji-0.1.0-linux-x86_64.tar.zst` or install the native Arch package with `sudo pacman -U ./koeji-0.1.0-6-x86_64.pkg.tar.zst`. See the [Linux setup guide](https://github.com/Pranab-kr/koeji/blob/v0.1.0/docs/LINUX.md) for desktop dependencies.
+
+Open Koeji from the Start menu or launch the extracted executable. In **Settings → Transcription**, choose a provider and save. If using local models, finish setup while online. Focus an editor and use **Ctrl+Alt+K** on Windows or X11. On Wayland configure your compositor shortcut in **Settings → Recording**.
+
+## Upgrading from the betas
+
+- Keep the matching workers with the app. Windows includes separate CPU and Vulkan workers so machines without a Vulkan driver can still use local inference. Avoid mixing old DLLs or workers with this build.
+- Existing profiles default to automatic acceleration and a five-minute model timeout. To release memory immediately, use `koeji unload` while idle or quit from the tray.
+- Parakeet now installs its CPU runtime on demand. Save the Parakeet selection once with internet access or run `koeji --setup parakeet`. The installer checks existing files and downloads only missing or damaged components. Setup needs Hugging Face for weights and GitHub for the Parakeet runtime.
+- The default data folder is `%LOCALAPPDATA%\Koeji` on Windows and `$XDG_DATA_HOME/koeji` (usually `~/.local/share/koeji`) on Linux. A portable ZIP still uses per-user data by default. If weights are in an old portable `local/` folder, copy that folder to the new portable location or set `KOEJI_LOCAL_DIR` to an absolute private directory.
+
+## Troubleshooting and removal
+
+- For a failed model setup, check free space and network access, then retry in Settings. Use **CPU only** if GPU drivers cause problems. Check `koeji --list-mics` for microphone issues.
+- If paste fails, refocus the intended editor and choose **Retry** or **Copy**. A failed rewrite leaves the original transcription available.
+- Remove downloaded models in **Settings → Models**. Clear history separately. History is unencrypted. Clearing it preserves credentials, settings, rules and downloads.
+- To uninstall on Windows, quit Koeji and use **Settings → Apps → Installed apps**. For a portable build, remove the extracted folder after saving any models kept inside it. The Windows uninstaller leaves the per-user data folder intact.
+
+## Build and package
+
+Install stable Rust, CMake, Clang and libclang. Linux build dependencies are in the [Linux guide](https://github.com/Pranab-kr/koeji/blob/v0.1.0/docs/LINUX.md). Windows needs Visual Studio C++ Build Tools, the Windows SDK, the Vulkan SDK and Inno Setup 6.3 or newer.
+
+Run these commands from the workspace root on Linux.
 
 ```sh
-cargo build --workspace --release --locked
-cargo run -p xtask --release --locked -- package linux
+cargo build --workspace --release --locked --bins --example smoke
+target/release/xtask package linux
 ```
 
-Use `package windows` for the Windows ZIP. The archives are written to `dist/`. The packager checks binary headers, starts both native workers on the target OS and reopens each archive. Generate and publish a checksum with each release. Windows binaries are unsigned unless signed separately.
+On Windows run `.\packaging\windows\build.ps1` in PowerShell. It builds the portable ZIP and packages its contents into the installer. Output goes to `dist/`. The [verification guide](https://github.com/Pranab-kr/koeji/blob/v0.1.0/docs/TESTING.md) describes the PR, tag and Arch checks.
 
-For Arch, run `makepkg -si` inside `packaging/arch`. The package installs all three executables in `/usr/bin`. The optional systemd user unit starts only the daemon. Leave it disabled during normal desktop use.
-
-## First use
-
-Extract into a new directory. On Windows start `koeji.exe`. On Linux launch `./koeji` in a graphical session. Choose a transcription provider in Settings. For an offline profile choose Local, select a model, then select Raw or a local rewriter and save. Check progress in Settings. A manual example for Linux follows.
-
-```sh
-./koeji --setup parakeet openwhispr
-./koeji --local parakeet --clean
-```
-
-Use `.\koeji.exe` in PowerShell. The first download requires access to Hugging Face. An absolute `KOEJI_LOCAL_DIR` selects the model directory. Keep that variable consistent between setup and use. Avoid sharing writable model directories with other users.
-
-## Recovery
-
-- Quit the previous version before replacing binaries. Back up the application data directory and keep matching previous binaries for rollback. Windows uses `%LOCALAPPDATA%\Koeji`. Linux uses `$XDG_DATA_HOME/koeji` or `~/.local/share/koeji`. Portable `local/` model directories are also supported. Existing Python environments are ignored and left untouched.
-- Retry a failed download in Settings. Saving rechecks weights. Confirm both workers are installed beside the app and that the microphone appears in `koeji --list-mics`. A rewrite failure leaves the transcription available for recovery.
-- If paste fails, focus an editable field and choose Retry. Copy last replaces the clipboard. Check the desktop helpers listed in Settings on Linux.
-- History is stored unencrypted. Clear history requires confirmation. Clearing leaves settings, rules, credentials, model files and the system clipboard intact.
-- Reopen the dashboard from the tray or launch Koeji again. Use `koeji quit` to stop the daemon.
+For a release, match the Git tag to the workspace version and increase the Arch package revision when reusing a package version. Verify the merged commit and its checks. Publish the tested installer, portable ZIP, Linux archive and native Arch package with their SHA-256 checksums. The alternative `koeji-bin` package verifies portable compatibility on Arch and is excluded from the release.

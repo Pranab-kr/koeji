@@ -1,7 +1,7 @@
 # Maintainer: Koeji contributors
 pkgname=koeji
 pkgver=0.1.0
-pkgrel=5
+pkgrel=6
 # GCC LTO objects from bundled SQLite cannot be linked by Rust LLD.
 options=(!lto)
 pkgdesc="Koeji desktop voice dictation with a GPUI dashboard"
@@ -21,7 +21,7 @@ depends=(
     'vulkan-icd-loader'
     'wayland'
 )
-makedepends=('cargo' 'pkgconf' 'cmake' 'clang')
+makedepends=('cargo' 'pkgconf' 'cmake' 'clang' 'vulkan-headers' 'shaderc' 'spirv-headers')
 optdepends=(
     'wl-clipboard: clipboard support on Wayland (Hyprland)'
     'wtype: Wayland virtual keyboard paste fallback'
@@ -60,7 +60,7 @@ check() {
 package() {
     local file
     local root="${KOEJI_SRC:-$startdir/../..}"
-    for file in RELEASE.md docs/LINUX.md docs/TESTING.md docs/rules.example.json docs/NATIVE.md; do
+    for file in RELEASE.md docs/rules.example.json docs/SHERPA-LICENSE.txt; do
         install -Dm644 "$root/$file" "$pkgdir/usr/share/doc/koeji/$file"
     done
     for file in koeji koeji-speech koeji-rewrite; do
@@ -70,6 +70,7 @@ package() {
         "$pkgdir/usr/lib/systemd/user/koeji-daemon.service"
     install -Dm644 "$root/packaging/arch/koeji.desktop" \
         "$pkgdir/usr/share/applications/koeji.desktop"
+    install -Dm644 "$root/crates/ui/icon.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/koeji.png"
     install -Dm644 "$root/docs/LINUX.md" "$pkgdir/usr/share/doc/koeji/LINUX.md"
     install -Dm644 "$root/README.md" "$pkgdir/usr/share/doc/koeji/README.md"
 }

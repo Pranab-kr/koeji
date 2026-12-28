@@ -1,4 +1,8 @@
 [env]
-# whisper-rs-sys otherwise tunes GGML to the build machine, including AVX-512
-# on some CI hosts. Use the portable x86_64 GGML defaults (AVX2/FMA/F16C).
+# Keep release builds independent of the build host. Both GGML copies
+# disable their usual x86 SIMD defaults when makepkg sets SOURCE_DATE_EPOCH.
 GGML_NATIVE = "OFF"
+GGML_AVX = "ON"
+GGML_AVX2 = "ON"
+GGML_F16C = "ON"
+GGML_FMA = "ON"
