@@ -11,17 +11,21 @@ Download [Koeji v0.1.0](https://github.com/Pranab-kr/koeji/releases/tag/v0.1.0) 
 | Windows x64 | [Setup.exe](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/koeji-0.1.0-windows-x86_64-setup.exe) | Run the installer, then open Koeji from Start. |
 | Windows x64 portable | [ZIP](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/koeji-0.1.0-windows-x86_64.zip) | Extract the entire archive into a new folder and run `koeji.exe`. Keep all five executables together. |
 | Linux x86_64 | [Portable archive](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/koeji-0.1.0-linux-x86_64.tar.zst) | Extract with `tar --zstd -xf koeji-0.1.0-linux-x86_64.tar.zst`. Open the extracted folder and run `./koeji`. |
-| Arch Linux x86_64 | [Native package](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/koeji-0.1.0-6-x86_64.pkg.tar.zst) | Run `sudo pacman -U ./koeji-0.1.0-6-x86_64.pkg.tar.zst`, then `koeji`. |
+| Arch Linux x86_64 | [Native package](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/koeji-0.1.0-7-x86_64.pkg.tar.zst) | Run `sudo pacman -U ./koeji-0.1.0-7-x86_64.pkg.tar.zst`, then `koeji`. |
 
 Windows builds are unsigned and require the Microsoft Visual C++ x64 runtime. Verify downloads against the release’s [SHA256SUMS](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/SHA256SUMS). See the [upgrade and recovery guide](RELEASE.md) and [Linux desktop setup](https://github.com/Pranab-kr/koeji/blob/v0.1.0/docs/LINUX.md).
 
 ## First dictation
 
-1. In **Settings → Transcription**, choose **Local** and a speech model, or select a cloud provider and enter its API key.
-2. In **Settings → Rewrite**, choose **Raw** for transcription alone. **Clean** edits punctuation and false starts. **Structured** organizes lists and notes. **Custom** uses your prompt.
-3. Select **Set up & save** for new models or **Save changes**. Wait for setup to finish.
-4. Focus an editor. On Windows and X11, press **Ctrl+Alt+K** to start and again to stop. Change it under **Settings → Recording**. On Wayland, use the compositor binding guide there.
-5. If focus changes or delivery fails, use **Copy** or refocus the editor and choose **Retry**. If rewriting fails, the original transcript stays available.
+1. On **Welcome to Koeji**, choose **Local** to keep audio on your device or **Cloud** to send recordings to a provider.
+2. For **Local**, choose a speech model. For **Cloud**, choose a provider and model and enter an API key if needed. Select **Next**. Use **Back** to switch paths.
+3. In **Post-processing**, choose a **Rewrite style**. **Raw** (default) keeps the transcript. **Clean** edits punctuation and false starts, **Structured** organizes lists and notes, and **Custom** uses your prompt.
+4. For any style except **Raw**, check the rewrite provider and model. Koeji starts with your transcription provider. Groq, OpenAI and Gemini each use one key for both stages. For an OpenAI-compatible service, enter separate transcription and chat endpoints.
+5. Select **Download & finish** if any models need installing, or **Finish setup** otherwise. Once **Overview** opens, focus an editor. On Windows and X11, press **Ctrl+Alt+K** to start and again to stop. On Wayland, follow the binding guide under **Settings → Recording**.
+
+Change providers later under **Settings → Transcription** or **Settings → Rewrite**. Change the shortcut under **Settings → Recording**. If delivery fails, use **Copy** or refocus the editor and choose **Retry**. If rewriting fails, the original transcript stays available.
+
+**Set up later** opens Overview for this session. Welcome returns on the next launch if you haven’t saved a profile or dictated anything.
 
 Closing the dashboard leaves Koeji running in the tray. Launch it again to reopen the dashboard. **Quit Koeji** stops the background service and releases loaded models.
 

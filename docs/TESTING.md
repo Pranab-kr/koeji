@@ -17,6 +17,16 @@ On Linux install Openbox, Xvfb, xauth, xdotool and xclip. Windows uses `target\d
 
 Windows and Linux CI run automatically on pull requests, pushes to `main` and tags. For a branch without a PR, select the platform in GitHub Actions, choose **Run workflow** and select the branch.
 
+## First launch
+
+Use a fresh test account for each path. Launch Koeji without arguments. Use **Quit Koeji** between launches since closing the dashboard keeps the tray running.
+
+- Select **Set up later**. Reopen the dashboard from the tray and confirm Overview stays open. Quit and relaunch without saving or dictating. Expect **Welcome to Koeji** again.
+- Choose **Cloud**, then **Back** and **Local**. Select Whisper Base and **Next**. Confirm **Post-processing** defaults to **Raw** without rewrite fields. Select **Download & finish** and verify that only Whisper installs before Overview opens.
+- Choose **Cloud** and a named provider with no stored or environment key. Try **Next** with a blank key and check the error. Enter a test key, select a transcription model and continue. Under **Rewrite style**, choose **Clean**. Verify the same provider is selected and one key covers both stages. Choose a rewrite model and select **Finish setup**.
+- Try **Structured** and **Custom** with a different rewrite provider. Check the custom prompt and verify that OpenAI-compatible transcription and chat endpoints stay independent.
+- After setup, quit and relaunch. Check that Overview opens directly and Settings retains both stages and the chosen style. Also check that prior dictations, `--simulate` and explicit provider overrides such as `--local whisper` with Whisper installed bypass setup.
+
 ## Arch packages
 
 Version tags (`v*`) run two independent builds. **Arch Linux Package** builds the native `koeji` package from source and runs the workspace tests. **Linux** also packages the Ubuntu-built executables as `koeji-bin` once Linux verification passes. The two packages conflict because they install the same files. Use the native package for releases.
