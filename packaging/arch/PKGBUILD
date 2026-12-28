@@ -36,24 +36,30 @@ install=koeji.install
 
 prepare() {
     local root="${KOEJI_SRC:-$startdir/../..}"
+    local target
+    target="$(rustc -vV | sed -n 's/host: //p')"
     cd "$root"
     export RUSTUP_TOOLCHAIN=stable
     export CARGO_HOME="$srcdir/cargo"
-    cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
-    cargo metadata --frozen --format-version 1 >/dev/null
+    cargo fetch --locked --target "$target"
+    cargo metadata --frozen --filter-platform "$target" --format-version 1 >/dev/null
     # whisper-rs-sys 0.15.0 includes rte.glsl twice without an include guard,
     # which glslang/spirv-tools 1.4.370+ rejects when optimizing SET_ROWS shaders.
-    local rte
+    local rte found=0
     for rte in "$CARGO_HOME"/registry/src/*/whisper-rs-sys-*/whisper.cpp/ggml/src/ggml-vulkan/vulkan-shaders/rte.glsl; do
-        if [[ -f $rte ]] && ! grep -q '^#ifndef GGML_VULKAN_RTE_GLSL$' "$rte"; then
-            {
-                printf '#ifndef GGML_VULKAN_RTE_GLSL\n#define GGML_VULKAN_RTE_GLSL\n'
-                cat "$rte"
-                printf '\n#endif // GGML_VULKAN_RTE_GLSL\n'
-            } > "$rte.tmp"
-            mv "$rte.tmp" "$rte"
+        if [[ -f $rte ]]; then
+            found=1
+            if ! grep -q '^#ifndef GGML_VULKAN_RTE_GLSL$' "$rte"; then
+                {
+                    printf '#ifndef GGML_VULKAN_RTE_GLSL\n#define GGML_VULKAN_RTE_GLSL\n'
+                    cat "$rte"
+                    printf '\n#endif // GGML_VULKAN_RTE_GLSL\n'
+                } > "$rte.tmp"
+                mv "$rte.tmp" "$rte"
+            fi
         fi
     done
+    (( found )) || { echo "error: whisper-rs-sys rte.glsl not found after cargo metadata" >&2; return 1; }
 }
 
 build() {
