@@ -11,7 +11,9 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $version = ($metadata.packages | Where-Object name -eq 'koeji').version
 $base = "dist\koeji-$version-windows-x86_64"
 $setup = (Get-Item -LiteralPath "$base-setup.exe").FullName
-$root = Join-Path $env:TEMP ("Koeji verification " + [guid]::NewGuid())
+$fso = New-Object -ComObject Scripting.FileSystemObject
+$temp = $fso.GetFolder($env:TEMP).Path
+$root = Join-Path $temp ("Koeji verification " + [guid]::NewGuid())
 $install = Join-Path $root 'Installed app'
 $portable = Join-Path $root 'Portable'
 $uninstall = Join-Path $install 'unins000.exe'
@@ -37,8 +39,17 @@ try {
         $options = if ($phase -eq 'install') { "/DIR=`"$install`"" } else { '' }
         Invoke-SetupCheck $setup $options $phase
         if ((Get-ItemProperty $registry).DisplayVersion -ne $version) { throw 'Wrong installed version' }
+        if (!(Test-Path -LiteralPath $shortcut)) { throw "Missing Start menu shortcut: $shortcut" }
         $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
-        if ($link.TargetPath -ne "$install\koeji.exe") { throw 'Invalid Start menu shortcut' }
+        $expectedTarget = $fso.GetFile("$install\koeji.exe").Path
+        $actualTarget = if ($link.TargetPath -and (Test-Path -LiteralPath $link.TargetPath)) {
+            $fso.GetFile($link.TargetPath).Path
+        } else {
+            $link.TargetPath
+        }
+        if ($actualTarget -ne $expectedTarget) {
+            throw "Invalid Start menu shortcut: got '$actualTarget', expected '$expectedTarget'"
+        }
         if (Get-Process koeji -ErrorAction SilentlyContinue) { throw 'Silent setup launched the GUI' }
         foreach ($file in Get-ChildItem -LiteralPath $portable -Recurse -File) {
             $relative = $file.FullName.Substring($portable.Length + 1)
