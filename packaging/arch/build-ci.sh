@@ -24,7 +24,12 @@ else
     # Older tags may not build the example during workspace tests.
     editor=$PWD/src/target/release/examples/smoke
     if [[ ! -x $editor ]]; then
-        (cd /src && runuser -u builder -- env CARGO_TARGET_DIR=/src/packaging/arch/src/target \
+        cargo_home=()
+        if [[ -d /src/packaging/arch/src/cargo ]]; then
+            cargo_home=(CARGO_HOME=/src/packaging/arch/src/cargo)
+        fi
+        (cd /src && runuser -u builder -- env "${cargo_home[@]}" \
+            CARGO_TARGET_DIR=/src/packaging/arch/src/target \
             cargo build --locked --release -p koeji --example smoke)
     fi
     install -m755 "$editor" /artifacts/smoke

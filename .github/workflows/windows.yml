@@ -7,6 +7,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  # MSBuild can run GGML's shader-generator install before its configure
+  # step completes. Ninja preserves the dependency order for both workers.
+  CMAKE_GENERATOR: Ninja
 concurrency:
   # Never cancel a release or an integration build, including pending jobs.
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ (github.ref_type == 'tag' || github.ref == 'refs/heads/main') && github.run_id || github.ref }}
@@ -24,7 +28,8 @@ jobs:
         id: rust
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: check
+          # A CMake build tree cannot be reused across generators.
+          shared-key: check-ninja
           save-if: ${{ github.event_name == 'push' && github.ref_type != 'tag' }}
       - &vulkan
         name: Install Vulkan SDK and provide the test loader

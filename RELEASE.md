@@ -27,7 +27,7 @@ Open Koeji from the Start menu or launch the extracted executable. In **Settings
 
 ## Build and package
 
-Install stable Rust, CMake, Clang and libclang. Linux build dependencies are in the [Linux guide](https://github.com/Pranab-kr/koeji/blob/v0.1.0/docs/LINUX.md). Windows needs Visual Studio C++ Build Tools, the Windows SDK, the Vulkan SDK and Inno Setup 6.3 or newer.
+Install stable Rust, CMake, Clang and libclang. Linux build dependencies are in the [Linux guide](https://github.com/Pranab-kr/koeji/blob/v0.1.0/docs/LINUX.md). Windows needs Visual Studio C++ Build Tools, the Windows SDK, the Vulkan SDK, Ninja and Inno Setup 6.3 or newer.
 
 Run these commands from the workspace root on Linux.
 
@@ -36,6 +36,6 @@ cargo build --workspace --release --locked --bins --example smoke
 target/release/xtask package linux
 ```
 
-On Windows run `.\packaging\windows\build.ps1` in PowerShell. It builds the portable ZIP and packages its contents into the installer. Output goes to `dist/`. The [verification guide](https://github.com/Pranab-kr/koeji/blob/v0.1.0/docs/TESTING.md) describes the PR, tag and Arch checks.
+On Windows run `.\packaging\windows\build.ps1` in PowerShell. It builds the portable ZIP and packages its contents into the installer. The script defaults to Ninja. For direct Cargo builds, set `$env:CMAKE_GENERATOR = 'Ninja'` first. If switching from MSBuild, clear the old native builds once with `cargo clean -p whisper-rs-sys -p llama-cpp-sys-2`. Output goes to `dist/`. The [verification guide](https://github.com/Pranab-kr/koeji/blob/v0.1.0/docs/TESTING.md) describes the PR, tag and Arch checks.
 
 For a release, match the Git tag to the workspace version and increase the Arch package revision when reusing a package version. Verify the merged commit and its checks. Publish the tested installer, portable ZIP, Linux archive and native Arch package with their SHA-256 checksums. The alternative `koeji-bin` package verifies portable compatibility on Arch and is excluded from the release.

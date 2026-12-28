@@ -38,13 +38,29 @@ prepare() {
     local root="${KOEJI_SRC:-$startdir/../..}"
     cd "$root"
     export RUSTUP_TOOLCHAIN=stable
+    export CARGO_HOME="$srcdir/cargo"
     cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+    cargo metadata --frozen --format-version 1 >/dev/null
+    # whisper-rs-sys 0.15.0 includes rte.glsl twice without an include guard,
+    # which glslang/spirv-tools 1.4.370+ rejects when optimizing SET_ROWS shaders.
+    local rte
+    for rte in "$CARGO_HOME"/registry/src/*/whisper-rs-sys-*/whisper.cpp/ggml/src/ggml-vulkan/vulkan-shaders/rte.glsl; do
+        if [[ -f $rte ]] && ! grep -q '^#ifndef GGML_VULKAN_RTE_GLSL$' "$rte"; then
+            {
+                printf '#ifndef GGML_VULKAN_RTE_GLSL\n#define GGML_VULKAN_RTE_GLSL\n'
+                cat "$rte"
+                printf '\n#endif // GGML_VULKAN_RTE_GLSL\n'
+            } > "$rte.tmp"
+            mv "$rte.tmp" "$rte"
+        fi
+    done
 }
 
 build() {
     local root="${KOEJI_SRC:-$startdir/../..}"
     cd "$root"
     export RUSTUP_TOOLCHAIN=stable
+    export CARGO_HOME="$srcdir/cargo"
     export CARGO_TARGET_DIR="$srcdir/target"
     cargo build --frozen --release --workspace
 }
@@ -53,6 +69,7 @@ check() {
     local root="${KOEJI_SRC:-$startdir/../..}"
     cd "$root"
     export RUSTUP_TOOLCHAIN=stable
+    export CARGO_HOME="$srcdir/cargo"
     export CARGO_TARGET_DIR="$srcdir/target"
     cargo test --frozen --release --workspace
 }
