@@ -1,5 +1,7 @@
 # Koeji
 
+[Website and demo](https://pranab-kr.github.io/koeji/) · [Setup guide](https://pranab-kr.github.io/koeji/#setup)
+
 Dictate into the app you’re using. Press **Ctrl+Alt+K**, speak, and press it again to paste the transcript. Koeji can run entirely on your device, use a cloud provider, or use a different provider for each stage.
 
 ## Install

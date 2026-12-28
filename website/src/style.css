@@ -1,0 +1,231 @@
+:root {
+  font-family: 'DM Sans Variable', system-ui, sans-serif;
+  color: #122722;
+  background: #fbfbf7;
+  --serif: 'Instrument Serif', Georgia, serif;
+  --accent: #195347;
+  --line: #162f2226;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box }
+html { scroll-behavior: smooth }
+body, h1, h2, h3, p { margin: 0 }
+a { text-decoration: none; color: inherit }
+button { font: inherit; color: inherit; padding: 0; background: none; border: none; cursor: pointer }
+button, a, summary { -webkit-tap-highlight-color: transparent; touch-action: manipulation }
+:focus-visible { outline: 3px solid #007083; outline-offset: 3px }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.hero {
+  position: relative;
+  isolation: isolate;
+  min-height: clamp(700px, 100svh, 1040px);
+  --scale: clamp(.83px, .118svh, 1.22px);
+  text-align: center;
+  color: #10241f;
+  background: #c6e6fc;
+}
+.landscape {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, #ffffff40, #ffffff17 50%, transparent 74%),
+    url('/meadow.webp') center / 100% 100% no-repeat;
+}
+header, nav, .brand, .github, .version, .actions, .primary, .primary > *, .play, .recorder, .paper, .wave, footer, footer a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+header {
+  position: relative;
+  margin: auto;
+  width: min(86%, 1230px);
+  height: clamp(86px, 11svh, 110px);
+  justify-content: space-between;
+  font-size: 15px;
+  font-weight: 540;
+  letter-spacing: -.025em;
+  z-index: 5;
+}
+.brand { gap: 10px; font-size: 30px; letter-spacing: -.067em; font-weight: 660 }
+.brand img { box-shadow: 0 3px 5px #1c51341a; border-radius: 28%; transition: transform .3s }
+.brand:hover img { transform: rotate(-8deg) }
+nav { gap: clamp(24px,3.1vw,50px); position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap }
+nav a { position: relative; padding: 10px 0 }
+nav a::after { content:''; position: absolute; bottom: 5px; left: 0; width: 100%; height: 1px; background: currentColor; transform: scaleX(0); transition: transform .22s }
+nav a:hover::after { transform: scaleX(1) }
+.github, .version, .play {
+  background: #ffffff75;
+  border: 1px solid #ffffffad;
+  box-shadow: 0 2px 4px #143e5810, 0 0 0 1px #1029380b;
+  border-radius: 99px;
+  transition: background .2s, transform .2s, box-shadow .2s;
+}
+.github { gap: 9px; padding: 10px 16px; font-weight: 600; font-size: 14px }
+.github:hover, .version:hover, .play:hover { background: #fffffff2; transform: translateY(-2px) }
+.hamburger { display: none }
+.intro { padding: calc(39 * var(--scale)) 0 calc(44 * var(--scale)) }
+.version { margin: 0 auto; width: fit-content; font-size: 13px; padding: 6px 10px 6px 14px; gap: 9px; font-weight: 540; letter-spacing: -.01em }
+.version i { width: 7px; height: 7px; background: #198866; box-shadow: 0 0 0 4px #2aad7e1c; border-radius: 50% }
+h1, h2 { font: 400 1em/.94 var(--serif); letter-spacing: -.044em }
+h1 { font-size: min(9vw,calc(105 * var(--scale))); letter-spacing: -.029em; line-height: 1.018; margin: calc(17 * var(--scale)) auto 0; text-wrap: balance }
+em { color: var(--accent) }
+.intro > p { font-size: clamp(18px,1.44vw,22px); letter-spacing: -.025em; line-height: 1.45; margin: calc(20 * var(--scale)) auto 0; color: #304643 }
+.actions { gap: 14px; margin: calc(30 * var(--scale)) auto 0; position: relative; z-index: 2 }
+.download { position: relative; display: inline-block }
+.primary, .play { height: 56px; border-radius: 40px; font-size: 16px; font-weight: 580; letter-spacing: -.024em }
+.primary {
+  color: white;
+  background: linear-gradient(#22352f, #0d1d18);
+  padding: 1px;
+  border: 1px solid #0c1914;
+  box-shadow: inset 0 1.5px 1px #ffffff35, 0 5px 12px -3px #132f2438, 0 1px 2px #172c2320;
+  transition: transform .2s, box-shadow .2s;
+}
+.primary:hover { transform: translateY(-2px); box-shadow: inset 0 1.5px 1px #ffffff38, 0 7px 22px -4px #11291e4d }
+.primary > * { gap: 11px; padding: 0 22px; height: 100%; border-radius: 40px; letter-spacing: inherit; white-space: nowrap }
+.primary a { padding-right: 18px; border-radius: 40px 0 0 40px }
+.primary a svg { font-size: 18px }
+.primary a + button { padding: 0 13px 0 0; gap: 12px; border-radius: 0 40px 40px 0 }
+.primary a + button::before { content: ''; width: 1px; height: 21px; background: #ffffff40 }
+.primary > *:hover { background: #ffffff0e }
+.primary button svg:last-child { transition: transform .2s }
+.primary button[aria-expanded=true] svg:last-child { transform: rotate(180deg) }
+.play { background: #ffffffe0; gap: 10px; width: 157px; box-shadow: inset 0 -2px 1px #182f3c06, 0 4px 12px #143e5812, 0 1px 3px #143e581b }
+.primary:active, .play:active, .github:active { transform: scale(.97) }
+.download-menu {
+  background: #fff;
+  box-shadow: 0 0 0 1px #1d302310, 0 8px 24px #15321d22, 0 22px 52px #10282022;
+  padding: 10px;
+  width: 280px;
+  border-radius: 20px;
+  position: absolute;
+  top: calc(100% + 9px);
+  left: 50%;
+  margin-left: -140px;
+  text-align: left;
+  z-index: 3;
+  animation: appear .18s;
+}
+.download-menu small { padding: 8px 10px; display: block; color: #52675e }
+.download-menu a { display: flex; align-items: center; gap: 10px; padding: 12px 10px; font-size: 14px; font-weight: 560; border-radius: 11px }
+.download-menu a:hover { background: #e8f6ee }
+.download-menu a span { margin-left: auto; color: #5a6960; font-size: 12px }
+.download-menu a:last-child { justify-content: space-between; border-top: 1px solid #e5ece6; border-radius: 0 0 11px 11px; margin-top: 4px }
+.sample { display: grid; justify-items: center; margin-top: calc(76 * var(--scale)); gap: 13px; position: relative }
+.recorder {
+  height: 60px;
+  padding: 0 21px 0 12px;
+  gap: 18px;
+  border-radius: 60px;
+  color: white;
+  border: 1px solid #0001;
+  background: linear-gradient(140deg,#283832f7,#101916fa);
+  box-shadow: 0 0 0 5px #ffffff52,inset 0 1px 1px #ffffff39,0 10px 28px -6px #12331a59,0 3px 6px #082c1d29;
+  transition: transform .2s;
+  backdrop-filter: blur(14px);
+}
+.recorder:hover { transform: scale(1.025) }
+.mic { border-radius: 50%; width: 36px; height: 36px; color: #152e25; background: #adf5c6; display: grid; place-items: center }
+.wave { height: 38px; gap: 3px }
+.wave i { display: block; width: 3px; border-radius: 2px; background: #d1ffe4; animation: wave 1s infinite alternate ease-in-out }
+.recorder[data-state=idle] .wave i { animation-name: breathe }
+.recorder:is([data-state=paused],[data-state=done]) i { animation-play-state: paused }
+.time { font-size: 14px; font-variant-numeric: tabular-nums; color: #f3fcf7; font-weight: 500 }
+.paper {
+  max-width: min(94%, 650px);
+  background: #fffffff0;
+  border: 1px solid #fff;
+  padding: 13px 16px 13px 20px;
+  gap: 14px;
+  border-radius: 16px;
+  box-shadow: 0 4px 16px #0d392623, 0 8px 28px #24312015;
+  backdrop-filter: blur(14px);
+  font-size: 17px;
+  line-height: 1.4;
+  letter-spacing: -.018em;
+}
+.paper span::after { content: ''; display: inline-block; width: 2px; height: 1.12em; margin-left: 3px; background: #167459; vertical-align: -.17em; animation: blink 1.35s steps(2,end) infinite }
+.paper button { color: #52635f; display: grid; place-items: center; padding: 6px; margin: -5px }
+.paper[data-cleaned] { animation: appear .32s ease-out }
+.paper button:hover { color: #008058 }
+@keyframes breathe { from { transform: scaleY(.65) } to { transform: scaleY(1.05) } }
+@keyframes wave { from { transform: scaleY(.22) } to { transform: scaleY(1.2) } }
+@keyframes blink { 65% { opacity: .1 } }
+@keyframes appear { from {opacity: 0; translate: 0 7px} to {opacity: 1; translate: 0 0} }
+@media (max-height: 800px) and (min-width: 761px) {
+  header { height: 80px }
+  .intro { padding-top: 2.75svh; padding-bottom: 36px }
+  .intro > p { font-size: 18px }
+  .sample { margin-top: clamp(52px,8svh,64px) }
+}
+@media (max-width: 1080px) {
+  header { width: 91% }
+  .landscape { background-size: 100% 100%, max(115%, 1140px) 100% }
+  .intro > p { font-size: 17px }
+  h1 { font-size: min(11.5vw,calc(100 * var(--scale))) }
+  .intro { padding-top: 6svh }
+}
+@media (max-width: 860px) {
+  header { height: 78px; gap: 16px }
+  .brand { font-size: 26px; gap: 8px }
+  .brand img { width: 34px; height: 34px }
+  .github { margin-left: auto; padding: 9px 13px; gap: 7px; font-size: 13px }
+  .hamburger { display: grid; place-content: center; width: 40px; height: 40px; margin-left: -8px }
+  nav { display: none; top: 70px; width: 100%; background: #fffffff7; padding: 14px 20px; border-radius: 24px; box-shadow: 0 10px 30px #0d331f20 }
+  nav.open { display: grid; gap: 6px; animation: appear .2s }
+}
+@media (max-width: 760px) {
+  .hero { min-height: clamp(740px,100svh,960px) }
+  .landscape {
+    background: linear-gradient(#ffffff75,#ffffff20 60%,transparent 85%),
+      url('/meadow-portrait.webp') center bottom / 100% 166% no-repeat;
+  }
+  .intro { padding: clamp(34px,6svh,68px) 0 65px }
+  .version { font-size: 12px }
+  h1 { font-size: min(16.6vw,94px); line-height: 1.03; margin-top: 20px }
+  .intro > p { width: min(88%,430px); margin-top: 22px; line-height: 1.48; text-wrap: balance; font-size: clamp(16px,3.6vw,18px) }
+  .intro > p br { display: none }
+  .actions { margin-top: 26px; gap: 10px }
+  .primary, .play { height: 49px; font-size: 14px }
+  .primary > * { padding: 0 16px; gap: 8px }
+  .primary a { padding-right: 10px }
+  .primary a + button { gap: 8px; padding-right: 10px }
+  .play { width: 132px; gap: 7px }
+  .play svg { width: 14px }
+  .sample { margin-top: clamp(76px,14svh,144px) }
+  .recorder { height: 54px; gap: 13px; padding: 0 16px 0 10px }
+  .wave { gap: 2.5px }
+  .wave i { width: 2.5px }
+  .paper { max-width: 87%; font-size: 15px; text-wrap: balance; padding: 11px 13px; gap: 6px }
+  .download-menu { margin-left: -90px }
+  .close .download-menu { margin-left: -140px }
+  .actions:has(.primary a) .download-menu { margin-left: -114px }
+}
+@media (max-width: 450px) {
+  .intro > p { max-width: 335px }
+  .actions:has(.primary a) { flex-direction: column }
+  .actions:has(.primary a) .download-menu { margin-left: -140px }
+  .actions:has(.primary a) + .sample { margin-top: 55px }
+  .primary a + button { padding-right: 14px; gap: 12px }
+}
+@media (max-width: 360px) {
+  .brand { font-size: 24px }
+  .primary > * { padding: 0 12px }
+  .play { width: 118px }
+  .wave { gap: 2px }
+  .intro { padding-top: 18px }
+  .actions { gap: 7px }
+  .sample { margin-top: 55px }
+  .download-menu { margin-left: -82px }
+}
+@media (max-width: 760px) and (max-height: 740px) {
+  .intro { padding-top: 18px }
+  .sample { margin-top: 65px }
+  .hero { min-height: 710px }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto }
+  *, *::before, *::after { animation: none !important; transition: none !important }
+}

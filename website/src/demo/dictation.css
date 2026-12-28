@@ -1,0 +1,141 @@
+.koeji-demo {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+
+  .ss-stage {
+    height: 385px;
+    --kd-edge: 9%;
+    --kd-top: 40px;
+  }
+
+  .ss-window {
+    position: absolute;
+    inset: var(--kd-top) var(--kd-edge) -54px;
+  }
+
+  .kd-tools {
+    display: flex;
+    gap: 16px;
+    color: #737771;
+  }
+
+  .kd-mail {
+    padding: 4px 24px;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .kd-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 42px;
+    border-bottom: 1px solid var(--ss-line);
+  }
+  .kd-header > span:first-child { color: #676c6a; }
+  .kd-body { padding-top: 18px; font-size: 16px; }
+  .kd-draft { text-wrap: pretty; display: grid; margin-top: 12px; }
+  .kd-draft > div { grid-area: 1 / 1; }
+  .kd-speech {
+    position: relative;
+    color: #64706c;
+    font-style: italic;
+    transition: opacity .22s ease, translate .3s ease;
+  }
+  .kd-clean {
+    will-change: transform;
+    opacity: 0;
+    translate: 0 5px;
+    transition: opacity .32s ease .13s, translate .4s ease .13s;
+  }
+  .kd-clean::after {
+    content: "";
+    margin-left: 2px;
+    border-right: 2px solid var(--ss-accent);
+  }
+  .kd-speech[data-start]::before {
+    content: ""; position: absolute; left: 0; top: 0; height: 1.4em; border-left: 2px solid var(--ss-accent);
+  }
+  .kd-body[data-pasted] .kd-speech { opacity: 0; translate: 0 -5px; }
+  .kd-body[data-pasted] .kd-clean { opacity: 1; translate: none; }
+
+  .kd-capsule {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    bottom: 86px;
+    left: 50%;
+    translate: -50% 0;
+    height: 44px;
+    padding: 0 21px;
+    border-radius: 99px;
+    background: #1b211f;
+    color: white;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    box-shadow: inset 0 1px 1px #ffffff26, 0 6px 12px #141b1933, 0 1px 3px #141b1926;
+  }
+  .kd-capsule .ss-states__item { min-width: 100px; justify-content: center; }
+  .kd-capsule svg { color: #5ee2bd; }
+  .kd-stop { width: 12px; height: 12px; margin: 2px; border-radius: 3px; background: #5ee2bd; }
+  .kd-levels { display: flex; align-items: center; gap: 3px; height: 22px; }
+  .kd-levels i {
+    display: block;
+    border-radius: 99px;
+    width: 2px;
+    background: #7af4d0;
+    animation: kd-audio .45s ease-in-out infinite alternate paused;
+  }
+  [data-on] .kd-levels i { animation-play-state: running; }
+  [data-on] .kd-loader { animation: kd-spin .8s linear infinite; }
+  .ss-kbd { transition: transform .13s ease, filter .13s ease; }
+  .ss-kbd[data-down] { transform: translateY(2px) scale(.95); filter: brightness(1.65); }
+
+  .kd-replay {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    bottom: 36px;
+    right: calc(9% + 18px);
+    padding: 0;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 1px solid #e0e4e2;
+    background: white;
+    color: #5f6b65;
+    cursor: pointer;
+    transition: background-color .2s, color .2s, transform .2s;
+  }
+  .kd-replay:hover { background: #f0faf6; color: #00644f; }
+  .kd-replay:active { transform: scale(.93); }
+  .kd-replay:focus-visible { outline: 2px solid #007b5c; outline-offset: 2px; }
+}
+
+@container (max-width: 480px) {
+  .koeji-demo {
+    .ss-stage { height: 320px; --kd-edge: 24px; --kd-top: 24px; }
+    .kd-mail { padding: 2px 16px; font-size: 13px; }
+    .kd-header { min-height: 34px; }
+    .kd-body { font-size: 14px; padding-top: 12px; }
+    .kd-draft { margin-top: 8px; }
+    .kd-capsule { bottom: 74px; }
+    .kd-replay { right: 38px; bottom: 24px; }
+  }
+}
+
+@container (max-width: 344px) {
+  .koeji-demo {
+    .ss-stage { height: 290px; --kd-edge: 16px; --kd-top: 16px; }
+    .kd-header:nth-child(2) { display: none; }
+    .kd-replay { right: 26px; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .koeji-demo .kd-replay { display: none; }
+}
+@keyframes kd-audio { from { transform: scaleY(.28); } to { transform: scaleY(1.05); } }
+@keyframes kd-spin { to { transform: rotate(360deg); } }

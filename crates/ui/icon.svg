@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="jade" x2=".35" y2="1">
+      <stop stop-color="#327067"/>
+      <stop offset=".5" stop-color="#113f39"/>
+      <stop offset="1" stop-color="#05231f"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#80bdad"/>
+      <stop offset=".65" stop-color="#103832"/>
+      <stop offset="1" stop-color="#011714"/>
+    </linearGradient>
+    <linearGradient id="stem" x2=".28" y2="1">
+      <stop stop-color="#fffde9"/>
+      <stop offset=".55" stop-color="#e6ffeb"/>
+      <stop offset="1" stop-color="#94fbc8"/>
+    </linearGradient>
+    <linearGradient id="fold" x2=".55" y2="1">
+      <stop stop-color="#086f60"/>
+      <stop offset=".54" stop-color="#1fc38e"/>
+      <stop offset="1" stop-color="#7aefac"/>
+    </linearGradient>
+    <linearGradient id="wing" x1="1" y1="0" x2=".12" y2=".84">
+      <stop stop-color="#fffab4"/>
+      <stop offset=".46" stop-color="#abf499"/>
+      <stop offset="1" stop-color="#43e3b6"/>
+    </linearGradient>
+    <path id="tile" d="M128 2C171 2 193 2 212 11C228 18 238 28 245 44C254 63 254 85 254 128S254 193 245 212C238 228 228 238 212 245C193 254 171 254 128 254S63 254 44 245C28 238 18 228 11 212C2 193 2 171 2 128S2 63 11 44C18 28 28 18 44 11C63 2 85 2 128 2Z"/>
+  </defs>
+  <use href="#tile" fill="url(#jade)" stroke="url(#rim)" stroke-width="4"/>
+  <g fill="url(#stem)">
+    <rect x="35" y="104" width="23" height="50" rx="11.5"/>
+    <rect x="71" y="53" width="29" height="150" rx="14.5"/>
+  </g>
+  <path fill="url(#fold)" d="M112 139C112 115 130 106 155 120C179 133 198 177 211 193C184 202 160 194 145 171C136 158 127 150 112 152Z"/>
+  <path fill="url(#wing)" d="M112 138C112 120 124 105 137 94C164 72 191 77 220 53C215 106 175 121 145 135C131 142 124 153 112 163Z"/>
+</svg>

@@ -1,0 +1,85 @@
+@layer stageshow {
+  :where(.ss-window) {
+    position: relative;
+    /* Where the lights sit: their center's distance from the window's top
+       (and from its left edge), their size, and the floating sidebar's
+       inset. lightsSize, barSize and sidebarStyle set these */
+    --ss-lights-y: 19px;
+    --ss-dot: 9px;
+    --ss-side-inset: 0px;
+  }
+
+  .ss-window {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--ss-canvas);
+    border-radius: var(--ss-radius-window);
+    box-shadow: var(--ss-shadow-window);
+  }
+
+  .ss-window__bar {
+    /* A fixed height, so the traffic lights sit in the same place whether the
+       bar holds an address, a title or nothing. */
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 6px;
+    height: 38px;
+    /* The lights sit as far from the left edge as from the top: (38 - 9) / 2 */
+    padding: 0 calc(var(--ss-lights-y) - var(--ss-dot) / 2);
+    background: var(--ss-chrome);
+    border-bottom: 1px solid var(--ss-line);
+  }
+
+  .ss-window__lights {
+    display: flex;
+    flex-shrink: 0;
+    /* macOS proportions: 12pt lights, 8pt apart */
+    gap: 6px;
+  }
+
+  .ss-window__dot {
+    width: var(--ss-dot);
+    height: var(--ss-dot);
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  }
+
+  .ss-window__title {
+    flex: 1;
+    /* Optically centered: offsets the three dots on the left */
+    margin-right: 36px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ss-text-strong);
+  }
+
+  .ss-window__body {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* lights="grey": quiet lights for any chrome */
+  .ss-window[data-lights="grey"] .ss-window__dot {
+    background: rgba(186, 200, 218, 0.5);
+    box-shadow: none;
+  }
+
+  /* With toolbar controls the bar becomes a unified toolbar, as in Notes or
+     Finder: the title goes left beside the lights and the controls go right. */
+  .ss-window__title[data-toolbar] {
+    margin: 0 0 0 14px;
+    text-align: left;
+  }
+
+  .ss-text {
+    white-space: nowrap;
+  }
+
+  .ss-text[data-wrap] {
+    white-space: normal;
+  }
+}
