@@ -10,8 +10,8 @@
 .landscape .fallback {
   opacity: 0;
   background: radial-gradient(circle 150px at var(--x) var(--y),
-    #fffbdc70, #fffbdc32 40%, #ffffee94 42%, #fffbdc30 45%,
-    #fffbdc22 49%, #ffffee55 50%, #fffbdc22 52%, transparent);
+    transparent 34%, #ffffee8a 42%, transparent 46%,
+    #ffffee48 51%, transparent 56%);
   transition: opacity .35s;
 }
 .landscape .lit { opacity: 1 }

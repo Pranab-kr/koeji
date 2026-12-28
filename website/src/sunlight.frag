@@ -3,9 +3,7 @@ precision highp float;
 
 in vec2 uv;
 uniform float seconds;
-uniform float breeze;
 uniform vec2 resolution;
-uniform vec3 pointer;
 uniform vec3 echoes[4];
 out vec4 color;
 
@@ -54,7 +52,7 @@ void main() {
   float shadow = smoothstep(.45, .8, clouds) * land;
 
   // Light radiates from a break in the clouds on the right.
-  vec2 ray = p - vec2(.947 + breeze*.014, .065);
+  vec2 ray = p - vec2(.947, .065);
   float angle = atan(-ray.x, max(.01,ray.y));
   float fan = smoothstep(.04,.41,angle) * (1. - smoothstep(.54,1.04,angle));
   float bands = noise(vec2(angle*15. + sin(t)*.56, t*.58)) * .7
@@ -66,9 +64,7 @@ void main() {
 
   vec2 waves = vec2(0.);
   for (int i=0; i<4; i++) waves += echo(p, echoes[i]);
-  float cursor = length((p - pointer.xy) * resolution);
-  float halo = (1. - smoothstep(0., 155., cursor)) * pointer.z;
-  float light = min(.63, waves.x*.6 + halo*.35);
+  float light = min(.63, waves.x*.6);
   float dust = (hash(gl_FragCoord.xy) - .5) / 255.;
   float shade = .12*shadow + min(.08, waves.y*.045);
   vec3 sun = vec3(1.,.94,.69);

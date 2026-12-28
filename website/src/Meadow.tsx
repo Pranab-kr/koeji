@@ -42,16 +42,9 @@ function sunlight(canvas: HTMLCanvasElement) {
 
   gl.useProgram(program)
   const seconds = gl.getUniformLocation(program, 'seconds')
-  const breeze = gl.getUniformLocation(program, 'breeze')
   const resolution = gl.getUniformLocation(program, 'resolution')
-  const pointer = gl.getUniformLocation(program, 'pointer')
   const echoes = gl.getUniformLocation(program, 'echoes[0]')
   const trail = new Float32Array(4 * 3).fill(-10)
-  let x = 0.5
-  let y = 0.5
-  let inside = false
-  let intensity = 0
-  let wind = 0
   let frame = 0
   let last = 0
   const start = performance.now()
@@ -70,9 +63,8 @@ function sunlight(canvas: HTMLCanvasElement) {
   function track(event: PointerEvent) {
     if (event.pointerType !== 'mouse') return
     const rect = canvas.getBoundingClientRect()
-    x = (event.clientX - rect.left) / rect.width
-    y = (event.clientY - rect.top) / rect.height
-    inside = true
+    const x = (event.clientX - rect.left) / rect.width
+    const y = (event.clientY - rect.top) / rect.height
     const time = (performance.now() - start) / 1000
     const distance = Math.hypot((x - trail[0]) * rect.width, (y - trail[1]) * rect.height)
     if (time - trail[2] < 0.14 || distance < 32) return
@@ -80,22 +72,14 @@ function sunlight(canvas: HTMLCanvasElement) {
     trail.copyWithin(3, 0)
     trail.set([x, y, time])
   }
-  function leave() {
-    inside = false
-  }
   const draw = (now: number) => {
     frame = requestAnimationFrame(draw)
     const elapsed = (now - start) / 1000
     const moving = elapsed - trail[2] < 1.35
     if (now - last < (moving ? 15 : elapsed < 2.2 ? 32 : 66)) return
-    const ease = 1 - Math.exp((last - now) / 150)
     last = now
-    intensity += (Number(inside) - intensity) * ease
-    wind += ((inside ? x * 2 - 1 : 0) - wind) * ease * 0.25
-    gl.uniform3f(pointer, x, y, intensity)
     gl.uniform3fv(echoes, trail)
     gl.uniform1f(seconds, elapsed)
-    gl.uniform1f(breeze, wind)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
   const visibility = new IntersectionObserver(([entry]) => {
@@ -104,13 +88,9 @@ function sunlight(canvas: HTMLCanvasElement) {
   })
   visibility.observe(canvas)
   hero.addEventListener('pointermove', track)
-  hero.addEventListener('pointerleave', leave)
-  window.addEventListener('blur', leave)
   return () => {
     cancelAnimationFrame(frame)
     hero.removeEventListener('pointermove', track)
-    hero.removeEventListener('pointerleave', leave)
-    window.removeEventListener('blur', leave)
     visibility.disconnect()
     resize.disconnect()
     gl.deleteProgram(program)
