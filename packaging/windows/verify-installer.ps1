@@ -11,8 +11,21 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $version = ($metadata.packages | Where-Object name -eq 'koeji').version
 $base = "dist\koeji-$version-windows-x86_64"
 $setup = (Get-Item -LiteralPath "$base-setup.exe").FullName
-$fso = New-Object -ComObject Scripting.FileSystemObject
-$temp = $fso.GetFolder($env:TEMP).Path
+Add-Type -Namespace Win32 -Name PathUtil -MemberDefinition @'
+[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+public static extern int GetLongPathName(string shortPath, System.Text.StringBuilder longPath, int bufferSize);
+'@
+
+function Get-LongPath([string]$Path) {
+    $buf = New-Object System.Text.StringBuilder 32768
+    $len = [Win32.PathUtil]::GetLongPathName($Path, $buf, $buf.Capacity)
+    if ($len -le 0 -or $len -ge $buf.Capacity) {
+        throw "GetLongPathName failed for '$Path' (Win32 error $([Runtime.InteropServices.Marshal]::GetLastWin32Error()))"
+    }
+    return $buf.ToString()
+}
+
+$temp = Get-LongPath $env:TEMP
 $root = Join-Path $temp ("Koeji verification " + [guid]::NewGuid())
 $install = Join-Path $root 'Installed app'
 $portable = Join-Path $root 'Portable'
@@ -41,9 +54,9 @@ try {
         if ((Get-ItemProperty $registry).DisplayVersion -ne $version) { throw 'Wrong installed version' }
         if (!(Test-Path -LiteralPath $shortcut)) { throw "Missing Start menu shortcut: $shortcut" }
         $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
-        $expectedTarget = $fso.GetFile("$install\koeji.exe").Path
+        $expectedTarget = Get-LongPath "$install\koeji.exe"
         $actualTarget = if ($link.TargetPath -and (Test-Path -LiteralPath $link.TargetPath)) {
-            $fso.GetFile($link.TargetPath).Path
+            Get-LongPath $link.TargetPath
         } else {
             $link.TargetPath
         }
