@@ -80,9 +80,11 @@ function App() {
               <ArrowUpRight size={14} />
             </a>
             <h1>
-              <span>Speak naturally.</span>{' '}
               <span>
-                Write <em>effortlessly.</em>
+                <span>Speak</span> <span>naturally.</span>
+              </span>{' '}
+              <span>
+                <span>Write</span> <em>effortlessly.</em>
               </span>
             </h1>
             <p>

@@ -1,5 +1,14 @@
 .landscape { overflow: hidden; pointer-events: none }
 .landscape canvas { display: block; width: 100%; height: 100% }
+.landscape .fallback {
+  opacity: 0;
+  background: radial-gradient(circle 150px at var(--x) var(--y),
+    #fffbdc70, #fffbdc32 40%, #ffffee94 42%, #fffbdc30 45%,
+    #fffbdc22 49%, #ffffee55 50%, #fffbdc22 52%, transparent);
+  transition: opacity .35s;
+}
+.landscape .lit { opacity: 1 }
+.wave-reveal { display: none }
 .hero h1 > span { display: block }
 .seeds { position: absolute; inset: 0; overflow: hidden }
 .seeds use {
@@ -33,18 +42,56 @@
   .hero {
     --settle: cubic-bezier(.18,.82,.22,1);
   }
-  .landscape { animation: morning 1.35s ease-out backwards }
-  .hero header { animation: arrive .67s var(--settle) backwards }
-  .hero .version { animation: arrive .65s .08s var(--settle) backwards }
-  .hero h1 > span { animation: line-rise .84s .06s var(--settle) backwards }
-  .hero h1 > span + span { animation-delay: .2s }
-  .intro > p { animation: arrive .72s .34s var(--settle) backwards }
-  .actions > .download { animation: arrive .58s .44s var(--settle) backwards }
-  .actions > .play { animation: arrive .58s .51s var(--settle) backwards }
-  .recorder { animation: unmute .76s .57s cubic-bezier(.2,.9,.23,1.12) backwards }
-  .recorder .wave { animation: soundcheck .75s .68s var(--settle) backwards }
-  .recorder[data-state=idle] + .paper { animation: arrive .68s .79s var(--settle) backwards }
-  .hero:focus-within :is(header, .version, .download, .play, .recorder, .paper) { opacity: 1 !important; translate: none !important; scale: 1 !important }
+  .landscape::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(155deg, #072d29 24%, #137557 50%, #a3ecc4 77%);
+    opacity: 0;
+    animation: wash .44s .31s ease-in-out backwards;
+  }
+  .wave-reveal {
+    display: block;
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+    animation: uncover 1.18s backwards;
+  }
+  .opening-bar {
+    --unit: clamp(15px, 3vw, 54px);
+    --peak: calc(var(--height) * var(--unit));
+    x: 50%;
+    y: 50%;
+    transform-box: fill-box;
+    transform: translate(-50%, -50%);
+    animation: open-field .98s cubic-bezier(.62,0,.22,1) calc(var(--distance) * 40ms) both;
+  }
+  .hero header { animation: arrive .74s .28s var(--settle) backwards }
+  .hero .version { animation: arrive .64s .65s var(--settle) backwards }
+  .hero h1 > span > span, .hero h1 em { display: inline-block }
+  .hero h1 > span > span { animation: speak .73s .69s var(--settle) backwards }
+  .hero h1 > span > span + span { animation-delay: .8s }
+  .hero h1 > span + span > span { animation-delay: .91s }
+  .hero h1 em { animation: write .76s 1s cubic-bezier(.4,0,.15,1) backwards }
+  .intro > p { animation: arrive .73s 1.04s var(--settle) backwards }
+  .actions > .download { animation: arrive .62s 1.13s var(--settle) backwards }
+  .actions > .play { animation: arrive .62s 1.21s var(--settle) backwards }
+  .recorder { animation: unmute .65s 1.28s cubic-bezier(.2,.9,.23,1.12) backwards }
+  .hero .recorder[data-state=idle] .wave i {
+    /* Independent scale lets the initial pulse run over the idle waveform. */
+    animation-name: breathe, soundcheck;
+    animation-duration: var(--tempo), .47s;
+    animation-delay: calc(var(--beat) * -.31s), calc(1.38s + var(--beat) * 12ms);
+    animation-iteration-count: infinite, 1;
+    animation-direction: alternate, normal;
+    animation-fill-mode: none, backwards;
+  }
+  .recorder[data-state=idle] + .paper { animation: arrive .58s 1.68s var(--settle) backwards }
+  .hero :is(header, .version, .download, .play, .recorder, .paper):focus-within {
+    opacity: 1 !important;
+    translate: none !important;
+    scale: 1 !important;
+  }
   @supports (animation-timeline: view()) {
     .wrap > :is(.stage,.example), .details article, .steps li, .close h2 {
       animation: page-rise linear backwards;
@@ -53,17 +100,40 @@
     }
   }
 }
-@keyframes line-rise {
-  from { translate: 0 .56em; clip-path: inset(-20% 0 67%); opacity: 0 }
-  62% { opacity: 1 }
-  to { translate: 0; clip-path: inset(-20% 0 -25%) }
+@keyframes wash {
+  from { opacity: 1 }
+  to { opacity: 0 }
 }
-@keyframes morning {
-  from { opacity: .52 }
-  to { opacity: 1 }
+@keyframes uncover {
+  0%, 80% { visibility: visible; opacity: 1 }
+  100% { visibility: visible; opacity: 0 }
+}
+@keyframes open-field {
+  0%, 32% {
+    width: var(--unit);
+    rx: calc(var(--unit) / 2);
+    x: calc(50% + var(--column) * var(--unit) * 1.35);
+  }
+  0% { height: var(--unit) }
+  25% { height: var(--peak) }
+  40% { height: calc(var(--peak) * .85) }
+  100% {
+    x: calc(50% + var(--column) * 11.11%);
+    width: 12%;
+    height: 140%;
+    rx: 5%;
+  }
+}
+@keyframes speak {
+  from { transform: perspective(600px) translateY(.78em) rotateX(-45deg); opacity: 0; filter: blur(5px) }
+  to { transform: perspective(600px) translateY(0) rotateX(0); opacity: 1; filter: blur(0) }
+}
+@keyframes write {
+  from { clip-path: inset(-30% 110% -30% -10%); translate: -.12em 0 }
+  to { clip-path: inset(-30% -10% -30% -10%); translate: 0 }
 }
 @keyframes arrive {
-  from { opacity: 0; translate: 0 15px }
+  from { opacity: 0; translate: 0 24px }
   to { opacity: 1; translate: 0 }
 }
 @keyframes unmute {

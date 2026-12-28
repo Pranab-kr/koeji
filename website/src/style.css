@@ -168,21 +168,28 @@ em { color: var(--accent) }
 .download-menu a:last-child { justify-content: space-between; border-top: 1px solid #e5ece6; border-radius: 0 0 11px 11px; margin-top: 4px }
 .sample { display: grid; justify-items: center; margin-top: calc(76 * var(--scale)); gap: 13px; position: relative }
 .recorder {
-  height: 60px;
-  padding: 0 21px 0 12px;
-  gap: 18px;
+  height: 52px;
+  padding: 0 17px 0 9px;
+  gap: 14px;
   border-radius: 60px;
   color: white;
   border: 1px solid #0001;
   background: linear-gradient(140deg,#283832f7,#101916fa);
-  box-shadow: 0 0 0 5px #ffffff52,inset 0 1px 1px #ffffff39,0 10px 28px -6px #12331a59,0 3px 6px #082c1d29;
+  box-shadow: 0 0 0 4px #ffffff52,inset 0 1px 1px #ffffff39,0 10px 28px -6px #12331a59,0 3px 6px #082c1d29;
   transition: transform .2s;
   backdrop-filter: blur(14px);
 }
 .recorder:hover { transform: scale(1.025) }
-.mic { border-radius: 50%; width: 36px; height: 36px; color: #152e25; background: #adf5c6; display: grid; place-items: center }
-.wave { height: 38px; gap: 3px }
-.wave i { display: block; width: 3px; border-radius: 2px; background: #d1ffe4; animation: wave 1s infinite alternate ease-in-out }
+.mic { border-radius: 50%; width: 32px; height: 32px; color: #152e25; background: #adf5c6; display: grid; place-items: center }
+.mic svg { width: 16px; height: 16px }
+.wave { height: 34px; gap: 2.5px }
+.wave i {
+  display: block;
+  width: 2.5px;
+  border-radius: 2px;
+  background: #d1ffe4;
+  animation: wave var(--tempo) calc(var(--beat) * -.31s) infinite alternate ease-in-out;
+}
 .recorder[data-state=idle] .wave i { animation-name: breathe }
 .recorder:is([data-state=paused],[data-state=done]) i { animation-play-state: paused }
 .time { font-size: 14px; font-variant-numeric: tabular-nums; color: #f3fcf7; font-weight: 500 }
@@ -248,9 +255,10 @@ em { color: var(--accent) }
   .play { width: 132px; gap: 7px }
   .play svg { width: 14px }
   .sample { margin-top: clamp(76px,14svh,144px) }
-  .recorder { height: 54px; gap: 13px; padding: 0 16px 0 10px }
-  .wave { gap: 2.5px }
-  .wave i { width: 2.5px }
+  .recorder { height: 48px; gap: 11px; padding: 0 14px 0 8px }
+  .mic { width: 30px; height: 30px }
+  .wave { gap: 2px }
+  .wave i { width: 2px }
   .paper { max-width: 87%; font-size: 15px; text-wrap: balance; padding: 11px 13px; gap: 6px }
   .download-menu { margin-left: -90px }
   .close .download-menu { margin-left: -140px }
@@ -267,7 +275,6 @@ em { color: var(--accent) }
   .brand { font-size: 24px }
   .primary > * { padding: 0 12px }
   .play { width: 118px }
-  .wave { gap: 2px }
   .intro { padding-top: 18px }
   .actions { gap: 7px }
   .sample { margin-top: 55px }

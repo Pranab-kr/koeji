@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import { Check, Copy, Mic, Pause, Play, RotateCcw } from 'lucide-react'
 import { DownloadButton } from './Download'
 
@@ -97,11 +97,13 @@ export function VoiceSample() {
             {levels.map((h, i) => (
               <i
                 key={i}
-                style={{
-                  height: h,
-                  animationDelay: -i * 0.31 + 's',
-                  animationDuration: ((i % 6) + 5) * 0.13 + 's',
-                }}
+                style={
+                  {
+                    height: h * 0.84,
+                    '--beat': i,
+                    '--tempo': ((i % 6) + 5) * 0.13 + 's',
+                  } as CSSProperties
+                }
               />
             ))}
           </span>

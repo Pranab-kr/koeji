@@ -4,6 +4,9 @@ precision highp float;
 in vec2 uv;
 uniform float seconds;
 uniform float breeze;
+uniform vec2 resolution;
+uniform vec3 pointer;
+uniform vec3 echoes[4];
 out vec4 color;
 
 float hash(vec2 p) {
@@ -21,6 +24,23 @@ float noise(vec2 p) {
     mix(hash(cell + vec2(0,1)), hash(cell + vec2(1)), f.x),
     f.y
   );
+}
+
+// Shade a moving wavefront using its slope toward the upper-right sun.
+// Distances in CSS pixels keep the rings round at every aspect ratio.
+vec2 echo(vec2 p, vec3 source) {
+  float age = seconds - source.z;
+  if (age < 0. || age > 1.32) return vec2(0.);
+  vec2 delta = (p - source.xy) * resolution;
+  float r = length(delta);
+  float radius = 9. + 166. * (1. - exp(-age * 1.65));
+  float d = (r - radius) / (2.1 + age * 2.);
+  if (abs(d) > 4.) return vec2(0.);
+  float incidence = dot(delta / max(r, 1.), vec2(.71,-.71));
+  float falloff = smoothstep(0.,.09,age) * (1. - smoothstep(.12,1.32,age));
+  float crest = exp(-d*d) + .25 * exp(-pow(abs(d+3.1), 2.));
+  float trough = exp(-pow(abs(d-1.8), 2.));
+  return vec2(crest, trough) * falloff * (.19 + .81 * incidence * incidence);
 }
 
 void main() {
@@ -44,17 +64,17 @@ void main() {
   float glow = 1. - smoothstep(0.,.32,length(ray));
   float warmth = .09*glow + .17*shaft + .07*(1.-shadow)*land;
 
-  // A bank of morning mist recedes in a single pass at first paint.
-  float dawn = smoothstep(0., 2.15, seconds);
-  float front = p.y*.54 + (1.-p.x)*.33 + clouds*.29;
-  float mist = smoothstep(dawn*2. - .8, dawn*2. + .24, front);
+  vec2 waves = vec2(0.);
+  for (int i=0; i<4; i++) waves += echo(p, echoes[i]);
+  float cursor = length((p - pointer.xy) * resolution);
+  float halo = (1. - smoothstep(0., 155., cursor)) * pointer.z;
+  float light = min(.63, waves.x*.6 + halo*.35);
   float dust = (hash(gl_FragCoord.xy) - .5) / 255.;
-  float shade = .12*shadow;
+  float shade = .12*shadow + min(.08, waves.y*.045);
   vec3 sun = vec3(1.,.94,.69);
-  vec3 haze = vec3(.995,.985,.91);
   vec3 cool = vec3(.04,.24,.29);
   // Premultiplied alpha lets the artwork remain the static CSS background.
-  color = vec4(mix(sun*warmth + cool*shade, haze, mist*.38),
-               mix(warmth + shade, 1., mist*.38));
+  color = vec4(sun*warmth + cool*shade, warmth + shade);
+  color = mix(color, vec4(1.,.995,.93,1.), light);
   color.rgb = clamp(color.rgb + dust, vec3(0.), vec3(color.a));
 }
