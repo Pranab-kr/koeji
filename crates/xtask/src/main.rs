@@ -17,6 +17,36 @@ const DOCS: [&str; 4] = [
 ];
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+fn unix_seconds(path: &Path) -> u64 {
+    fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
+}
+
+fn zip_mtime(path: &Path) -> zip::DateTime {
+    let secs = unix_seconds(path);
+    let days = (secs / 86_400) as i64;
+    let tod = (secs % 86_400) as u32;
+    let hour = (tod / 3_600) as u8;
+    let minute = ((tod % 3_600) / 60) as u8;
+    let second = (tod % 60) as u8;
+    // Howard Hinnant's civil-from-days conversion (UTC).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u8;
+    let month = (if mp < 10 { mp + 3 } else { mp - 9 }) as u8;
+    let year = (y + i64::from(month <= 2)).clamp(1980, 2107) as u16;
+    zip::DateTime::from_date_and_time(year, month, day, hour, minute, second).unwrap_or_default()
+}
+
 fn validate(path: &Path, windows: bool) -> Result<()> {
     let mut file = File::open(path).with_context(|| {
         format!(
@@ -86,6 +116,12 @@ fn package(platform: &str, bin: &Path, dist: &Path) -> Result<PathBuf> {
                 0o644,
             ));
         }
+        for (dest, src) in [
+            ("packaging/koeji.png", "crates/ui/icon.png"),
+            ("packaging/koeji.svg", "crates/ui/icon.svg"),
+        ] {
+            files.push((dest.into(), source.join(src), 0o644));
+        }
     }
     fs::create_dir_all(dist)?;
     let output = dist.join(format!(
@@ -96,9 +132,12 @@ fn package(platform: &str, bin: &Path, dist: &Path) -> Result<PathBuf> {
     if windows {
         let mut zip = ZipWriter::new(tmp.as_file_mut());
         for (name, path, _) in &files {
+            // Preserve real timestamps so upgraded Windows binaries invalidate Explorer's icon cache.
             zip.start_file(
                 name,
-                SimpleFileOptions::default().compression_level(Some(9)),
+                SimpleFileOptions::default()
+                    .compression_level(Some(9))
+                    .last_modified_time(zip_mtime(path)),
             )?;
             io::copy(&mut File::open(path)?, &mut zip)?;
         }
@@ -117,6 +156,7 @@ fn package(platform: &str, bin: &Path, dist: &Path) -> Result<PathBuf> {
             let mut header = tar::Header::new_gnu();
             header.set_mode(*mode);
             header.set_size(file.metadata()?.len());
+            header.set_mtime(unix_seconds(path));
             header.set_cksum();
             tar.append_data(&mut header, format!("{prefix}/{name}"), file)?;
         }
@@ -190,4 +230,15 @@ fn windows_bundle_requires_both_worker_variants() {
         let archive = ZipArchive::new(File::open(zip).unwrap()).unwrap();
         assert!(!archive.file_names().any(|name| name.ends_with(".dll")));
     }
+}
+
+#[test]
+fn zip_mtime_uses_file_timestamp_instead_of_dos_epoch() {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let mtime = zip_mtime(file.path());
+    assert!(
+        mtime.year() >= 2024,
+        "unexpected ZIP year: {}",
+        mtime.year()
+    );
 }

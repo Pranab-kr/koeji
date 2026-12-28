@@ -6,3 +6,7 @@ post_install() {
 post_upgrade() {
     echo "Quit Koeji and relaunch. Disable the standalone koeji-daemon user service for normal desktop use."
 }
+
+post_remove() {
+    echo "Remove ~/.local/share/koeji if you also want to delete saved history, settings and downloaded models."
+}

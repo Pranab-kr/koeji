@@ -51,7 +51,7 @@ For the microphone test, run `target/debug/examples/smoke --live parakeet openwh
 
 ## Windows installer and portable ZIP
 
-The Windows packaging job builds both downloads from the same files and checks silent installation and removal. For a manual check, use a fresh non-administrator account. Verify the Start menu shortcut, upgrade over a previous version, quit from the tray, uninstall and confirm that the profile and downloads survive. Extract the ZIP separately and verify both CPU and Vulkan startup. On a machine without a Vulkan driver, confirm automatic CPU fallback.
+The Windows packaging job builds both downloads from the same files and checks silent installation, upgrade and full removal. For a manual check, use a fresh non-administrator account. Verify the Start menu shortcut, upgrade over a previous version and confirm that the profile and downloads survive, then uninstall and confirm that both the install directory and `%LOCALAPPDATA%\Koeji` are removed. Extract the ZIP separately and verify both CPU and Vulkan startup. On a machine without a Vulkan driver, confirm automatic CPU fallback.
 
 ## Windows checks
 

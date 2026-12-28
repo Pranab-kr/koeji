@@ -50,6 +50,22 @@ pub(super) fn icon(name: &str, size: f32) -> impl IntoElement + use<> {
     Glyph(symbol(name, size))
 }
 
+pub(super) fn brand_image() -> std::sync::Arc<RenderImage> {
+    static ICON: std::sync::OnceLock<std::sync::Arc<RenderImage>> = std::sync::OnceLock::new();
+    ICON.get_or_init(|| {
+        let mut rgba = crate::tray::icon();
+        for pixel in rgba.pixels_mut() {
+            pixel.0.swap(0, 2);
+        }
+        std::sync::Arc::new(RenderImage::new(vec![image::Frame::new(rgba)]))
+    })
+    .clone()
+}
+
+pub(super) fn brand(size: f32) -> Img {
+    img(brand_image()).size(px(size)).flex_none()
+}
+
 fn symbol(name: &str, size: f32) -> Svg {
     let shape = match name {
         "history" => "M3 3v6h6 M3.5 9A9 9 0 1 1 3.8 16 M12 7v5l3 2",
@@ -422,4 +438,13 @@ impl Dashboard {
             .disabled(!self.progress.is_empty())
             .h(px(120.))
     }
+}
+
+#[core::prelude::v1::test]
+fn brand_icon_decodes_to_bgra_render_image() {
+    let image = brand_image();
+    assert_eq!(
+        image.size(0),
+        gpui::size(DevicePixels(256), DevicePixels(256))
+    );
 }

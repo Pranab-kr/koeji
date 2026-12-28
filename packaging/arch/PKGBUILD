@@ -1,7 +1,7 @@
 # Maintainer: Koeji contributors
 pkgname=koeji
 pkgver=0.1.0
-pkgrel=8
+pkgrel=9
 # GCC LTO objects from bundled SQLite cannot be linked by Rust LLD.
 options=(!lto)
 pkgdesc="Koeji desktop voice dictation with a GPUI dashboard"
@@ -94,6 +94,7 @@ package() {
     install -Dm644 "$root/packaging/arch/koeji.desktop" \
         "$pkgdir/usr/share/applications/koeji.desktop"
     install -Dm644 "$root/crates/ui/icon.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/koeji.png"
+    install -Dm644 "$root/crates/ui/icon.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/koeji.svg"
     install -Dm644 "$root/docs/LINUX.md" "$pkgdir/usr/share/doc/koeji/LINUX.md"
     install -Dm644 "$root/README.md" "$pkgdir/usr/share/doc/koeji/README.md"
 }

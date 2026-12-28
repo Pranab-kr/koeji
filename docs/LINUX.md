@@ -11,7 +11,7 @@ Use the [Linux archive](https://github.com/Pranab-kr/koeji/releases/download/v0.
 Install the prebuilt package directly with `pacman`:
 
 ```sh
-sudo pacman -U ./koeji-0.1.0-8-x86_64.pkg.tar.zst
+sudo pacman -U ./koeji-0.1.0-9-x86_64.pkg.tar.zst
 ```
 
 Or build natively from source using the included [PKGBUILD](https://github.com/Pranab-kr/koeji/blob/v0.1.0/packaging/arch/PKGBUILD):

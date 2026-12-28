@@ -180,14 +180,7 @@ impl Dashboard {
         let welcome = self.tab == 0;
         let compact = w.viewport_size().height <= px(620.);
         let header = row()
-            .child(
-                div()
-                    .p(px(5.))
-                    .rounded(px(10.))
-                    .bg(rgb(0x263e35))
-                    .text_color(rgb(0xfaf7ef))
-                    .child(icon("audio-lines", 24.)),
-            )
+            .child(brand(34.))
             .child(title("Koeji", 22.))
             .child(div().flex_1())
             .child(self.palette.small(format!("Step {} of 3", self.tab + 1)));

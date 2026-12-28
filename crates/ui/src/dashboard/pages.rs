@@ -39,14 +39,7 @@ impl Dashboard {
                     .ml(px(12.))
                     .mb(px(24.))
                     .gap(px(11.))
-                    .child(
-                        div()
-                            .rounded(px(10.))
-                            .bg(rgb(0x263e35))
-                            .text_color(rgb(0xfaf7ef))
-                            .p(px(5.))
-                            .child(icon("audio-lines", 24.)),
-                    )
+                    .child(brand(34.))
                     .child(title("Koeji", 23.)),
             );
         for (i, (label, symbol)) in PAGES.into_iter().enumerate() {

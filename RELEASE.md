@@ -7,7 +7,7 @@ Use the [official release](https://github.com/Pranab-kr/koeji/releases/tag/v0.1.
 1. Download the package and `SHA256SUMS` from the same release. In PowerShell, run `Get-FileHash .\koeji-0.1.0-windows-x86_64-setup.exe -Algorithm SHA256` and compare it with the matching line. On Linux, run `sha256sum --ignore-missing -c SHA256SUMS` from the download folder.
 2. Quit any running copy from the tray, including a portable copy or standalone daemon. Back up the data directory before upgrading.
 3. On Windows, run the installer for your account or extract the **entire** portable ZIP to a new directory. The application and installer are unsigned. Install the [Microsoft Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe) if required.
-4. On Linux, extract with `tar --zstd -xf koeji-0.1.0-linux-x86_64.tar.zst` or install the native Arch package with `sudo pacman -U ./koeji-0.1.0-8-x86_64.pkg.tar.zst`. See the [Linux setup guide](https://github.com/Pranab-kr/koeji/blob/v0.1.0/docs/LINUX.md) for desktop dependencies.
+4. On Linux, extract with `tar --zstd -xf koeji-0.1.0-linux-x86_64.tar.zst` or install the native Arch package with `sudo pacman -U ./koeji-0.1.0-9-x86_64.pkg.tar.zst`. See the [Linux setup guide](https://github.com/Pranab-kr/koeji/blob/v0.1.0/docs/LINUX.md) for desktop dependencies.
 
 Open Koeji from the Start menu or launch the extracted executable. On first launch, choose **Local** or **Cloud**, configure transcription, then choose **Raw** or a post-processing model. Finish setup while online if you need to download models. Existing users can change these choices in **Settings → Transcription** and **Settings → Rewrite**. Focus an editor and use **Ctrl+Alt+K** on Windows or X11. On Wayland configure your compositor shortcut in **Settings → Recording**.
 
@@ -23,7 +23,7 @@ Open Koeji from the Start menu or launch the extracted executable. On first laun
 - For a failed model setup, check free space and network access, then retry in Settings. Use **CPU only** if GPU drivers cause problems. Check `koeji --list-mics` for microphone issues.
 - If paste fails, refocus the intended editor and choose **Retry** or **Copy**. A failed rewrite leaves the original transcription available.
 - Remove downloaded models in **Settings → Models**. Clear history separately. History is unencrypted. Clearing it preserves credentials, settings, rules and downloads.
-- To uninstall on Windows, quit Koeji and use **Settings → Apps → Installed apps**. For a portable build, remove the extracted folder after saving any models kept inside it. The Windows uninstaller leaves the per-user data folder intact.
+- To uninstall on Windows, use **Settings → Apps → Installed apps**. The Windows uninstaller stops a running copy and removes both the application folder and `%LOCALAPPDATA%\Koeji` (settings, history and downloaded models). Upgrading keeps `%LOCALAPPDATA%\Koeji` intact. For a portable build, remove the extracted folder and `%LOCALAPPDATA%\Koeji`.
 
 ## Build and package
 
