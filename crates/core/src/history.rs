@@ -32,6 +32,12 @@ pub fn today() -> NaiveDate {
 
 impl History {
     pub fn open(simulated: bool) -> Result<Self> {
+        Self::open_with(simulated, true)
+    }
+    pub fn open_no_prune(simulated: bool) -> Result<Self> {
+        Self::open_with(simulated, false)
+    }
+    fn open_with(simulated: bool, prune: bool) -> Result<Self> {
         #[cfg(not(target_os = "linux"))]
         let root = std::env::var_os("LOCALAPPDATA")
             .ok_or(rusqlite::Error::InvalidPath("LOCALAPPDATA".into()))?;
@@ -51,33 +57,49 @@ impl History {
             .recursive(true)
             .create(&dir)
             .map_err(|_| rusqlite::Error::InvalidPath(dir.clone()))?;
-        Self::at(
+        Self::at_with(
             &dir.join(if simulated {
                 "simulation.sqlite3"
             } else {
                 "history.sqlite3"
             }),
             now(),
+            prune,
         )
     }
+    #[cfg(test)]
     fn at(path: &Path, time: i64) -> Result<Self> {
+        Self::at_with(path, time, true)
+    }
+    fn at_with(path: &Path, time: i64, prune: bool) -> Result<Self> {
         let mut db = Connection::open(path)?;
         db.busy_timeout(Duration::from_millis(500))?;
-        db.execute_batch("PRAGMA secure_delete=ON;")?;
-        let migration = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        match migration.pragma_query_value(None,"user_version",|row|row.get::<_,i32>(0))?{
-            0=>migration.execute_batch("CREATE TABLE settings(name TEXT PRIMARY KEY,value TEXT NOT NULL);
+        let version: i32 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if version != 1 {
+            db.execute_batch("PRAGMA secure_delete=ON;")?;
+            let migration =
+                db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            match migration.pragma_query_value(None, "user_version", |row| row.get::<_, i32>(0))? {
+                0 => migration.execute_batch(
+                    "CREATE TABLE settings(name TEXT PRIMARY KEY,value TEXT NOT NULL);
                 INSERT INTO settings VALUES('days','30');
                 CREATE TABLE transcripts(id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, duration_ms INTEGER NOT NULL,
                     raw TEXT NOT NULL, final TEXT NOT NULL, words INTEGER NOT NULL, model TEXT NOT NULL, rewrite TEXT, failed INTEGER NOT NULL);
                 CREATE INDEX by_time ON transcripts(created DESC,id DESC);
-                PRAGMA user_version=1;")?,
-            1=>{},
-            _=>return Err(rusqlite::Error::InvalidQuery)
+                PRAGMA user_version=1;",
+                )?,
+                1 => {}
+                _ => return Err(rusqlite::Error::InvalidQuery),
+            }
+            migration.commit()?;
         }
-        migration.commit()?;
+        if prune {
+            db.execute_batch("PRAGMA secure_delete=ON;")?;
+        }
         let store = Self(db);
-        store.prune(time)?;
+        if prune {
+            store.prune(time)?;
+        }
         Ok(store)
     }
     pub fn revision(&self) -> Result<i64> {
@@ -162,9 +184,22 @@ impl History {
             )
             .optional()
     }
+    pub fn recent(&self, limit: usize) -> Result<Vec<Entry>> {
+        let mut stmt = self.0.prepare(
+            "SELECT id,created,raw,final,words,model,rewrite,failed,duration_ms FROM transcripts ORDER BY created DESC,id DESC LIMIT ?",
+        )?;
+        let mut rows = stmt.query([limit as i64])?;
+        let mut found = Vec::with_capacity(limit);
+        while let Some(r) = rows.next()? {
+            found.push(entry_from_row(r)?);
+        }
+        Ok(found)
+    }
     pub fn search(&self, query: &str) -> Result<Vec<Entry>> {
         let query = query.trim().to_lowercase();
-        let mut stmt=self.0.prepare("SELECT id,created,raw,final,words,model,rewrite,failed,duration_ms FROM transcripts ORDER BY created DESC,id DESC")?;
+        let mut stmt = self.0.prepare(
+            "SELECT id,created,raw,final,words,model,rewrite,failed,duration_ms FROM transcripts ORDER BY created DESC,id DESC",
+        )?;
         let mut rows = stmt.query([])?;
         let mut found = Vec::new();
         while let Some(r) = rows.next()? {
@@ -176,33 +211,7 @@ impl History {
             {
                 continue;
             }
-            let date = DateTime::from_timestamp(r.get(1)?, 0)
-                .ok_or(rusqlite::Error::InvalidQuery)?
-                .with_timezone(&Local);
-            let mode = if r.get::<_, bool>(7)? {
-                "Rewrite failed".into()
-            } else {
-                r.get::<_, Option<String>>(6)?
-                    .map(|v| v.replace(" ? ", " · "))
-                    .unwrap_or("Raw".into())
-            };
-            let details = format!(
-                "{}   ·   {} words   ·   {:.1}s   ·   {}   ·   {}",
-                date.format("%b %d, %Y   %H:%M"),
-                r.get::<_, i64>(4)?,
-                r.get::<_, i64>(8)? as f64 / 1000.,
-                match r.get::<_, String>(5)? {
-                    model if model == "Simulator" || model.contains(" / ") => model,
-                    model => format!("Groq / {model}"),
-                },
-                mode
-            );
-            found.push(Entry {
-                id: r.get(0)?,
-                raw,
-                text,
-                details,
-            });
+            found.push(entry_from_row_texts(r, raw, text)?);
         }
         Ok(found)
     }
@@ -215,8 +224,14 @@ impl History {
                 words: 0,
             })
             .collect();
-        let mut stmt = self.0.prepare("SELECT created,words FROM transcripts")?;
-        let mut rows = stmt.query([])?;
+        // Use a 1-day UTC buffer before `start` so timezone offsets never exclude local-midnight rows.
+        let since = (start - chrono::Duration::days(1))
+            .and_hms_opt(0, 0, 0)
+            .map_or(i64::MIN, |dt| dt.and_utc().timestamp());
+        let mut stmt = self
+            .0
+            .prepare("SELECT created,words FROM transcripts WHERE created >= ?")?;
+        let mut rows = stmt.query([since])?;
         while let Some(row) = rows.next()? {
             let date = DateTime::from_timestamp(row.get(0)?, 0)
                 .ok_or(rusqlite::Error::InvalidQuery)?
@@ -228,6 +243,40 @@ impl History {
         }
         Ok(days)
     }
+}
+
+fn entry_from_row(r: &rusqlite::Row<'_>) -> Result<Entry> {
+    entry_from_row_texts(r, r.get(2)?, r.get(3)?)
+}
+
+fn entry_from_row_texts(r: &rusqlite::Row<'_>, raw: String, text: String) -> Result<Entry> {
+    let date = DateTime::from_timestamp(r.get(1)?, 0)
+        .ok_or(rusqlite::Error::InvalidQuery)?
+        .with_timezone(&Local);
+    let mode = if r.get::<_, bool>(7)? {
+        "Rewrite failed".into()
+    } else {
+        r.get::<_, Option<String>>(6)?
+            .map(|v| v.replace(" ? ", " · "))
+            .unwrap_or("Raw".into())
+    };
+    let details = format!(
+        "{}   ·   {} words   ·   {:.1}s   ·   {}   ·   {}",
+        date.format("%b %d, %Y   %H:%M"),
+        r.get::<_, i64>(4)?,
+        r.get::<_, i64>(8)? as f64 / 1000.,
+        match r.get::<_, String>(5)? {
+            model if model == "Simulator" || model.contains(" / ") => model,
+            model => format!("Groq / {model}"),
+        },
+        mode
+    );
+    Ok(Entry {
+        id: r.get(0)?,
+        raw,
+        text,
+        details,
+    })
 }
 
 #[test]
@@ -304,6 +353,8 @@ fn expiry_search_grid_clear_and_restart() {
     assert!(!db.needs_setup().unwrap());
     assert_eq!(db.search("café").unwrap().len(), 2);
     assert_eq!(db.search("FINAL").unwrap().len(), 2);
+    assert_eq!(db.recent(1).unwrap().len(), 1);
+    assert_eq!(db.recent(1).unwrap()[0].id, id);
     assert_eq!(db.search("%").unwrap().len(), 0);
     let grid = db.grid(today()).unwrap();
     assert_eq!(grid.len(), 364);

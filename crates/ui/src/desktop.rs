@@ -79,14 +79,16 @@ impl Panel {
                         break;
                     }
                 };
-                delay = if view.state == State::Recording {
-                    40
-                } else {
-                    75
+                delay = match view.state {
+                    State::Recording => 40,
+                    State::Opening | State::Transcribing | State::Cleaning => 75,
+                    _ => 150,
                 };
                 if this
                     .update(cx, |panel, cx| {
-                        if panel.view.state != view.state {
+                        let state_changed = panel.view.state != view.state;
+                        let level_changed = panel.view.level != view.level;
+                        if state_changed {
                             panel.changed = Instant::now();
                             panel.samples.fill(0.);
                         }
@@ -95,9 +97,15 @@ impl Panel {
                             && panel.changed.elapsed() >= Duration::from_millis(150)
                         {
                             cx.quit();
-                        } else {
+                        } else if view.state == State::Recording {
+                            let sample = (view.level as f32 / 65.).min(1.);
+                            let active = sample > 0. || panel.samples.iter().any(|x| *x > 0.);
                             panel.samples.rotate_right(1);
-                            panel.samples[0] = (view.level as f32 / 65.).min(1.);
+                            panel.samples[0] = sample;
+                            if state_changed || level_changed || active {
+                                cx.notify();
+                            }
+                        } else if state_changed {
                             cx.notify();
                         }
                     })

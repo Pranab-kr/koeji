@@ -37,6 +37,7 @@ impl Default for Draft {
 }
 #[derive(Default)]
 pub struct Config {
+    pub check_updates: bool,
     pub needs_setup: bool,
     pub saved: Draft,
     pub credentials: Value,
@@ -71,6 +72,7 @@ pub fn load(sim: bool) -> Result<Config, String> {
         .map_err(err)?
         .unwrap_or_else(|| "[]".into());
     Ok(Config {
+        check_updates: crate::updates::enabled(&db)?,
         needs_setup: !sim && db.needs_setup().map_err(err)?,
         saved: Draft {
             profile: Profile::load(&db)?,
@@ -199,21 +201,43 @@ pub async fn save(
     Ok(Draft { profile, mic, days })
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ActivityScope {
+    Recent,
+    Search(String),
+    Insights,
+}
+
 #[derive(Default)]
 pub struct Activity {
     pub rows: Vec<Entry>,
     pub grid: Vec<Day>,
 }
 
-pub fn history(sim: bool, query: String, remove: Option<i64>) -> Result<Activity, String> {
-    let db = History::open(sim).map_err(err)?;
+pub struct ActivityUpdate {
+    pub rows: Option<Vec<Entry>>,
+    pub grid: Option<Vec<Day>>,
+}
+
+pub fn activity(
+    sim: bool,
+    scope: ActivityScope,
+    remove: Option<i64>,
+) -> Result<ActivityUpdate, String> {
+    let db = if remove.is_some() {
+        History::open(sim).map_err(err)?
+    } else {
+        History::open_no_prune(sim).map_err(err)?
+    };
     if let Some(id) = remove {
         if id == 0 { db.clear() } else { db.delete(id) }.map_err(err)?;
     }
-    Ok(Activity {
-        rows: db.search(&query).map_err(err)?,
-        grid: db.grid(today()).map_err(err)?,
-    })
+    let (rows, grid) = match scope {
+        ActivityScope::Recent => (Some(db.recent(6).map_err(err)?), None),
+        ActivityScope::Search(query) => (Some(db.search(&query).map_err(err)?), None),
+        ActivityScope::Insights => (None, Some(db.grid(today()).map_err(err)?)),
+    };
+    Ok(ActivityUpdate { rows, grid })
 }
 
 fn catalog(stage: &Stage) -> Result<String, String> {

@@ -87,10 +87,6 @@ function App() {
                 <span>Write</span> <em>effortlessly.</em>
               </span>
             </h1>
-            <p>
-              Koeji turns speech into clean text in any app. <br />
-              Dictate on your device or in the cloud.
-            </p>
             <VoiceSample />
           </div>
         </section>

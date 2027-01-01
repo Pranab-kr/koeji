@@ -310,7 +310,8 @@ impl Dashboard {
                     .id(("tab", i))
                     .flex_1()
                     .min_w_0()
-                    .p(px(8.))
+                    .py(px(8.))
+                    .px(px(2.))
                     .h(px(40.))
                     .border_0()
                     .bg(transparent_black())
@@ -373,6 +374,53 @@ impl Dashboard {
                 .child(Scrollbar::vertical(&self.scroll)),
         );
         column().flex_initial().min_h_0().child(tabs).child(panel)
+    }
+
+    pub(super) fn update_popup(&self, cx: &Cx) -> Option<Div> {
+        let state = self.session.release.borrow();
+        let tag = state.latest.clone()?;
+        if state.dismissed {
+            return None;
+        }
+        let p = self.palette;
+        let url = format!("{}{tag}", updates::RELEASES);
+        Some(
+            column()
+                .w(px(272.))
+                .rounded(px(13.))
+                .border_1()
+                .border_color(rgb(p.line))
+                .bg(rgb(p.card))
+                .shadow_lg()
+                .p(px(14.))
+                .gap(px(8.))
+                .child(
+                    row()
+                        .justify_between()
+                        .child(title(format!("Koeji {tag} available"), 14.).flex_1())
+                        .child(
+                            p.link("\u{d7}", "", cx, |s, _, _| {
+                                s.session.release.borrow_mut().dismissed = true;
+                            })
+                            .id("dismiss-update")
+                            .aria_label("Dismiss update notification")
+                            .px(px(6.))
+                            .py(px(2.)),
+                        ),
+                )
+                .child(p.small("A new release is available on GitHub."))
+                .child(
+                    row().pt(px(2.)).child(
+                        p.primary("View release \u{2197}", "", cx, move |_, _, cx| {
+                            cx.open_url(&url)
+                        })
+                        .id("open-update")
+                        .py(px(7.))
+                        .px(px(12.))
+                        .text_size(px(13.)),
+                    ),
+                ),
+        )
     }
 
     pub(super) fn rewrite_fields(&mut self, w: &mut Window, cx: &mut Cx) -> Div {
@@ -775,7 +823,6 @@ impl Dashboard {
         let missing = self.missing_models();
         let mut bar = column()
             .w_full()
-            .max_w(px(990.))
             .border_t_1()
             .border_color(rgb(p.line))
             .py(px(16.))
@@ -814,7 +861,9 @@ impl Dashboard {
                 .child(self.progress.clone())
         };
         column()
-            .items_center()
+            .w_full()
+            .max_w(px(CONTENT_WIDTH))
+            .self_center()
             .px(px(pad))
             .child(bar.child(content))
     }

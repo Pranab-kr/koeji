@@ -41,7 +41,7 @@ export function detectPlatform(
   return null
 }
 
-export const version = 'v0.1.0'
+export const version = 'v0.1.1'
 const releases = 'https://github.com/Pranab-kr/koeji/releases'
 const assets = `${releases}/download/${version}`
 const packageBase = `${assets}/koeji-${version.slice(1)}`
@@ -50,7 +50,7 @@ export const downloads = {
   windows: `${packageBase}-windows-x86_64-setup.exe`,
   portable: `${packageBase}-windows-x86_64.zip`,
   linux: `${packageBase}-linux-x86_64.tar.zst`,
-  arch: `${packageBase}-9-x86_64.pkg.tar.zst`,
+  arch: `${packageBase}-1-x86_64.pkg.tar.zst`,
   checksums: `${assets}/SHA256SUMS`,
   release: `${releases}/tag/${version}`,
 } as const

@@ -6,6 +6,7 @@ mod settings;
 mod shortcuts;
 mod system;
 mod tray;
+mod updates;
 use gpui::{App, AppContext, Bounds, QuitMode, WindowBounds, WindowOptions, px, size};
 use koeji_core::{Command, ipc};
 use std::{
@@ -35,6 +36,7 @@ struct Session {
     binding: Rc<RefCell<shortcuts::Binding>>,
     capturing: Arc<AtomicBool>,
     notice: Rc<RefCell<String>>,
+    release: Rc<RefCell<updates::Status>>,
     simulated: bool,
     setup_pending: Rc<Cell<bool>>,
 }
@@ -129,6 +131,7 @@ fn launch(args: Vec<String>) -> std::io::Result<()> {
                 binding: Rc::new(RefCell::new(shortcuts::Binding::new(&args))),
                 capturing: Arc::default(),
                 notice: Rc::default(),
+                release: Rc::default(),
                 simulated: args.iter().any(|a| a == "--simulate"),
                 setup_pending: Rc::new(Cell::new(check_setup(&args))),
             };
@@ -144,6 +147,7 @@ fn launch(args: Vec<String>) -> std::io::Result<()> {
                 },
             ));
             let tray = tray::start(tx.clone());
+            updates::start(session.clone(), cx);
             open(session.clone(), cx);
             std::thread::spawn(move || {
                 if ipc::send(Command::Status).is_err() {

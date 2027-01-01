@@ -4,7 +4,7 @@ mod pages;
 mod preferences;
 mod setup;
 
-use super::{Event, Session, block_on, settings, shortcuts, system};
+use super::{Event, Session, block_on, settings, shortcuts, system, updates};
 use controls::*;
 use gpui::{prelude::*, *};
 use gpui_component::{
@@ -34,6 +34,7 @@ const PAGES: [(&str, &str); 5] = [
     ("Settings", "settings-2"),
 ];
 const TABS: [&str; 5] = ["Recording", "Transcription", "Rewrite", "History", "Models"];
+const CONTENT_WIDTH: f32 = 990.;
 type Cx<'a> = Context<'a, Dashboard>;
 
 #[derive(Clone)]
@@ -82,8 +83,10 @@ pub struct Dashboard {
     progress: String,
     error: String,
     saving_rule: bool,
-    frame: Instant,
-    amplitude: f32,
+    waveform: Entity<pages::Waveform>,
+    history_list: ListState,
+    insights_cache: pages::InsightsCache,
+    compiled_rules: Result<Rules, String>,
     scroll: ScrollHandle,
 }
 
@@ -95,6 +98,7 @@ impl Dashboard {
         );
         let focus = cx.focus_handle();
         w.focus(&focus, cx);
+        let waveform = cx.new(|_| pages::Waveform::new());
         let mut this = Self {
             sim: session.simulated,
             session,
@@ -130,8 +134,10 @@ impl Dashboard {
             progress: String::new(),
             error: String::new(),
             saving_rule: false,
-            frame: Instant::now(),
-            amplitude: 88.,
+            waveform,
+            history_list: ListState::new(0, ListAlignment::Top, px(300.)),
+            insights_cache: Default::default(),
+            compiled_rules: Ok(Rules::default()),
             scroll: ScrollHandle::new(),
         };
         let dashboard = cx.weak_entity();
@@ -177,11 +183,19 @@ impl Dashboard {
                                 Ok(status) => {
                                     this.offline.clear();
                                     if status.state == State::Recording {
-                                        delay = 180;
+                                        delay = if this.page == 0 { 50 } else { 180 };
                                     }
                                     let changed = this.sim != status.simulated;
                                     this.status = Some(status);
                                     this.sim = status.simulated;
+                                    this.waveform.update(cx, |wave, cx| {
+                                        wave.sync(
+                                            status.state == State::Recording,
+                                            status.state.busy(),
+                                            status.level,
+                                            cx,
+                                        );
+                                    });
                                     if first || changed {
                                         this.load(w, cx);
                                     } else if old.map(|s| s.state) != Some(status.state) {
@@ -194,12 +208,24 @@ impl Dashboard {
                                 Err(e) => {
                                     this.status = None;
                                     this.offline = e.to_string();
+                                    this.waveform.update(cx, |wave, cx| {
+                                        wave.sync(false, false, 0, cx);
+                                    });
                                     if first {
                                         this.load(w, cx);
                                     }
                                 }
                             }
-                            if first || requested || old != this.status || this.status.is_none() {
+                            let ui_changed = match (old, this.status) {
+                                (Some(a), Some(b)) => {
+                                    a.state != b.state
+                                        || a.simulated != b.simulated
+                                        || a.clean != b.clean
+                                }
+                                (None, None) => false,
+                                _ => true,
+                            };
+                            if first || requested || ui_changed {
                                 cx.notify();
                             }
                             first = false;
@@ -266,6 +292,7 @@ impl Dashboard {
                             this.theme(theme == "dark", w, cx);
                         }
                         this.config = config;
+                        this.sync_rules();
                         this.reset(w, cx);
                         this.refresh(None, w, cx);
                     }
@@ -275,22 +302,20 @@ impl Dashboard {
     }
 
     fn check_tools(&mut self, w: &mut Window, cx: &mut Cx) {
-        Self::work(
-            w,
-            cx,
-            || block_on(system::diagnostics()),
-            |this, data, _, _| {
-                if this.diagnostics.is_null() {
-                    this.guide = match data["session"].as_str() {
-                        Some("Hyprland") => 0,
-                        Some("Niri") => 2,
-                        Some("Sway") => 3,
-                        _ => 4,
-                    };
-                }
-                this.diagnostics = data;
-            },
-        );
+        #[cfg(not(target_os = "linux"))]
+        let _ = (w, cx);
+        #[cfg(target_os = "linux")]
+        Self::work(w, cx, system::diagnostics, |this, data, _, _| {
+            if this.diagnostics.is_null() {
+                this.guide = match data["session"].as_str() {
+                    Some("Hyprland") => 0,
+                    Some("Niri") => 2,
+                    Some("Sway") => 3,
+                    _ => 4,
+                };
+            }
+            this.diagnostics = data;
+        });
     }
 
     fn refresh(&mut self, remove: Option<i64>, w: &mut Window, cx: &mut Cx) {
@@ -300,13 +325,15 @@ impl Dashboard {
         self.history_id += 1;
         let id = self.history_id;
         let sim = self.sim;
-        let query = if self.page == 1 {
-            self.query.clone()
-        } else {
-            String::new()
+        let scope = match self.page {
+            1 => settings::ActivityScope::Search(self.query.clone()),
+            3 => settings::ActivityScope::Insights,
+            _ => settings::ActivityScope::Recent,
         };
+        let debounce = remove.is_none()
+            && matches!(&scope, settings::ActivityScope::Search(q) if !q.is_empty());
         cx.spawn_in(w, async move |view, cx| {
-            if remove.is_none() && !query.is_empty() {
+            if debounce {
                 cx.background_executor()
                     .timer(Duration::from_millis(180))
                     .await;
@@ -319,14 +346,24 @@ impl Dashboard {
             }
             let result = cx
                 .background_executor()
-                .spawn(async move { settings::history(sim, query, remove) })
+                .spawn(async move { settings::activity(sim, scope, remove) })
                 .await;
             let _ = view.update_in(cx, |this, w, cx| {
                 if sim != this.sim {
                     return;
                 }
                 match result {
-                    Ok(data) if id == this.history_id => this.activity = data,
+                    Ok(update) if id == this.history_id => {
+                        if let Some(rows) = update.rows {
+                            let count = rows.len();
+                            this.activity.rows = rows;
+                            this.history_list.reset_with_uniform_height(count, px(96.));
+                        }
+                        if let Some(grid) = update.grid {
+                            this.insights_cache = pages::InsightsCache::from_grid(&grid);
+                            this.activity.grid = grid;
+                        }
+                    }
                     Ok(_) if remove.is_some() => this.refresh(None, w, cx),
                     Ok(_) => (),
                     Err(e) => this.message(e, cx),
@@ -388,8 +425,11 @@ impl Dashboard {
         let _ = self.session.tx.try_send(Event::Control(cmd));
     }
     fn copy(&mut self, text: String, cx: &mut Cx) {
+        self.copy_with(text, "Copied", cx);
+    }
+    fn copy_with(&mut self, text: String, label: &'static str, cx: &mut Cx) {
         cx.write_to_clipboard(ClipboardItem::new_string(text));
-        self.message("Copied", cx);
+        self.message(label, cx);
     }
 
     fn pages(&mut self, w: &mut Window, cx: &mut Cx) -> Div {
@@ -403,10 +443,14 @@ impl Dashboard {
         };
         let mut content = column()
             .w_full()
-            .max_w(px(990.))
+            .max_w(px(CONTENT_WIDTH))
             .px(px(pad))
             .pt(px(31.))
-            .pb(px(if self.page == 4 { 24. } else { 40. }));
+            .pb(px(if self.page == 4 || self.page == 1 {
+                20.
+            } else {
+                40.
+            }));
         let notice = self.session.notice.borrow().clone();
         for text in [&self.offline, &notice] {
             if !text.is_empty() {
@@ -441,37 +485,38 @@ impl Dashboard {
                 )
             });
         content = content.child(header).child(match self.page {
-            0 => self.overview(compact, w, cx),
+            0 => self.overview(compact, cx),
             1 => self.history(w, cx),
             2 => self.vocabulary(w, cx),
             3 => self.insights(cx),
             _ => self.preferences(w, cx),
         });
         let settings = self.page == 4;
-        // Keep the settings shell mounted when selecting tabs or saving.
+        let history = self.page == 1;
+        // Keep settings and virtualized history mounted without layout-shifting page transitions.
         let content = if settings {
             content
                 .self_center()
                 .flex_initial()
                 .min_h_0()
                 .into_any_element()
+        } else if history {
+            content.self_center().flex_1().min_h_0().into_any_element()
         } else {
             content
                 .with_animation(
                     ("page", self.page),
-                    Animation::new(Duration::from_millis(200)),
-                    |d, t| {
-                        d.relative()
-                            .top(px(5. * (1. - t).powi(2)))
-                            .opacity(1. - (1. - t).powi(2))
-                    },
+                    Animation::new(Duration::from_millis(120)),
+                    |d, t| d.opacity(1. - (1. - t).powi(2)),
                 )
                 .into_any_element()
         };
-        // Settings scrolls inside the card so the tabs and save bar stay reachable.
+        // Settings and History manage their own internal scroll areas so headers/tabs stay reachable.
         let main = column().flex_1().min_w_0().h_full().pr(px(15.));
         let main = if settings {
             main.child(content).child(self.save_bar(pad, cx))
+        } else if history {
+            main.child(content)
         } else {
             main.child(
                 div()
@@ -542,20 +587,34 @@ impl Render for Dashboard {
         if let Some(modal) = self.modal.clone() {
             root = root.child(self.render_dialog(modal, w, cx));
         }
-        if !self.toast.is_empty() {
-            root = root.child(
-                div()
-                    .absolute()
-                    .bottom(px(20.))
-                    .left(px(24.))
-                    .max_w(px(480.))
-                    .rounded(px(11.))
-                    .py(px(13.))
-                    .px(px(19.))
-                    .bg(rgb(p.text))
-                    .text_color(rgb(p.card))
-                    .child(self.toast.clone()),
-            );
+        let update = (self.loaded
+            && !self.session.setup_pending.get()
+            && self.config.check_updates
+            && !self.sim)
+            .then(|| self.update_popup(cx))
+            .flatten();
+        if !self.toast.is_empty() || update.is_some() {
+            let mut stack = column()
+                .absolute()
+                .bottom(px(16.))
+                .left(px(16.))
+                .gap(px(10.));
+            if !self.toast.is_empty() {
+                stack = stack.child(
+                    div()
+                        .max_w(px(480.))
+                        .rounded(px(11.))
+                        .py(px(13.))
+                        .px(px(19.))
+                        .bg(rgb(p.text))
+                        .text_color(rgb(p.card))
+                        .child(self.toast.clone()),
+                );
+            }
+            if let Some(popup) = update {
+                stack = stack.child(popup);
+            }
+            root = root.child(stack);
         }
         root
     }

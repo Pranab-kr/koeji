@@ -201,6 +201,7 @@ impl Dashboard {
                         match result {
                             Ok(rules) => {
                                 s.config.rules = rules;
+                                s.sync_rules();
                                 s.update_preview(cx);
                                 s.dismiss(w, cx);
                                 s.message("Vocabulary saved", cx);

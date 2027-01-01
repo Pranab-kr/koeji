@@ -1,26 +1,21 @@
+#[cfg(target_os = "linux")]
 use serde_json::{Value, json};
 
-pub async fn diagnostics() -> Value {
-    #[cfg(target_os = "linux")]
+#[cfg(target_os = "linux")]
+pub fn diagnostics() -> Value {
+    use koeji_daemon::helpers::{installed, requirement_gaps, session};
+    let name = session();
+    let mut gaps = requirement_gaps(name, installed);
+    if name == "Wayland"
+        && std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|v| v.to_lowercase().contains("hyprland"))
     {
-        use koeji_daemon::helpers::{installed, requirement_gaps, session};
-        let name = session();
-        let mut gaps = requirement_gaps(name, installed);
-        if name == "Wayland"
-            && std::env::var("XDG_CURRENT_DESKTOP")
-                .is_ok_and(|v| v.to_lowercase().contains("hyprland"))
-        {
-            gaps.push("Launch Koeji in a Hyprland session with HYPRLAND_INSTANCE_SIGNATURE set.")
-        }
-        if !std::env::var_os("XDG_RUNTIME_DIR")
-            .is_some_and(|v| std::path::Path::new(&v).is_absolute())
-        {
-            gaps.push("Launch Koeji inside a graphical login with XDG_RUNTIME_DIR set.")
-        }
-        json!({"session":name,"missing":gaps})
+        gaps.push("Launch Koeji in a Hyprland session with HYPRLAND_INSTANCE_SIGNATURE set.")
     }
-    #[cfg(not(target_os = "linux"))]
-    json!({"session":null,"missing":[]})
+    if !std::env::var_os("XDG_RUNTIME_DIR").is_some_and(|v| std::path::Path::new(&v).is_absolute())
+    {
+        gaps.push("Launch Koeji inside a graphical login with XDG_RUNTIME_DIR set.")
+    }
+    json!({"session":name,"missing":gaps})
 }
 
 // Only fixed documentation URLs are permitted. No shell or compositor changes.

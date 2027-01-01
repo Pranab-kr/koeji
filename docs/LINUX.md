@@ -4,17 +4,17 @@ Run `koeji` in your graphical session. Keep both native inference workers next t
 
 ## Portable download
 
-Use the [Linux archive](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/koeji-0.1.0-linux-x86_64.tar.zst) on a compatible x86_64 system. The portable build runs on Ubuntu 24.04 CI. Install Zstandard, the Vulkan loader and a driver for your GPU. Extract with `tar --zstd -xf koeji-0.1.0-linux-x86_64.tar.zst`, open the extracted folder and run `./koeji`. Keep both workers alongside it. For compositor bindings, use the full executable path or add that folder to PATH.
+Use the [Linux archive](https://github.com/Pranab-kr/koeji/releases/download/v0.1.1/koeji-0.1.1-linux-x86_64.tar.zst) on a compatible x86_64 system. The portable build runs on Ubuntu 24.04 CI. Install Zstandard, the Vulkan loader and a driver for your GPU. Extract with `tar --zstd -xf koeji-0.1.1-linux-x86_64.tar.zst`, open the extracted folder and run `./koeji`. Keep both workers alongside it. For compositor bindings, use the full executable path or add that folder to PATH.
 
 ## Arch Linux (`pacman`)
 
 Install the prebuilt package directly with `pacman`:
 
 ```sh
-sudo pacman -U ./koeji-0.1.0-9-x86_64.pkg.tar.zst
+sudo pacman -U ./koeji-0.1.1-1-x86_64.pkg.tar.zst
 ```
 
-Or build natively from source using the included [PKGBUILD](https://github.com/Pranab-kr/koeji/blob/v0.1.0/packaging/arch/PKGBUILD):
+Or build natively from source using the included [PKGBUILD](https://github.com/Pranab-kr/koeji/blob/v0.1.1/packaging/arch/PKGBUILD):
 
 ```sh
 cd packaging/arch

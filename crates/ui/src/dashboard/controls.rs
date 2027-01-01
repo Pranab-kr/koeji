@@ -67,23 +67,58 @@ pub(super) fn brand(size: f32) -> Img {
 }
 
 fn symbol(name: &str, size: f32) -> Svg {
-    let shape = match name {
-        "history" => "M3 3v6h6 M3.5 9A9 9 0 1 1 3.8 16 M12 7v5l3 2",
-        "trash-2" => "M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7",
-        "groq" => "M20 12a8 8 0 1 0-8 8h5v-8h-5",
-        "openai" => "M12 2 21 7v10l-9 5-9-5V7zM7 9l5-3 5 3v6l-5 3-5-3z",
-        "gemini" => "M12 2Q13 11 22 12Q13 13 12 22Q11 13 2 12Q11 11 12 2Z",
-        _ => {
-            return svg()
-                .path(format!("icons/{name}.svg"))
-                .size(px(size))
-                .flex_none();
-        }
+    const HISTORY_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v6h6 M3.5 9A9 9 0 1 1 3.8 16 M12 7v5l3 2"/></svg>"#;
+    const TRASH_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7"/></svg>"#;
+    const GROQ_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 0-8 8h5v-8h-5"/></svg>"#;
+    const OPENAI_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 21 7v10l-9 5-9-5V7zM7 9l5-3 5 3v6l-5 3-5-3z"/></svg>"#;
+    const GEMINI_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2Q13 11 22 12Q13 13 12 22Q11 13 2 12Q11 11 12 2Z"/></svg>"#;
+
+    let inline = match name {
+        "history" => Some(HISTORY_SVG),
+        "trash-2" => Some(TRASH_SVG),
+        "groq" => Some(GROQ_SVG),
+        "openai" => Some(OPENAI_SVG),
+        "gemini" => Some(GEMINI_SVG),
+        _ => None,
     };
-    let source = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{shape}"/></svg>"#
-    );
-    svg().data(source.as_bytes()).size(px(size)).flex_none()
+    if let Some(bytes) = inline {
+        return svg().data(bytes).size(px(size)).flex_none();
+    }
+    let path: SharedString = match name {
+        "arrow-left" => "icons/arrow-left.svg".into(),
+        "arrow-right" => "icons/arrow-right.svg".into(),
+        "audio-lines" => "icons/audio-lines.svg".into(),
+        "book-open" => "icons/book-open.svg".into(),
+        "chart-no-axes-column" => "icons/chart-no-axes-column.svg".into(),
+        "check" => "icons/check.svg".into(),
+        "chevron-down" => "icons/chevron-down.svg".into(),
+        "chevron-right" => "icons/chevron-right.svg".into(),
+        "clock" => "icons/clock.svg".into(),
+        "cloud" => "icons/cloud.svg".into(),
+        "code-xml" => "icons/code-xml.svg".into(),
+        "copy" => "icons/copy.svg".into(),
+        "download" => "icons/download.svg".into(),
+        "file-text" => "icons/file-text.svg".into(),
+        "hard-drive" => "icons/hard-drive.svg".into(),
+        "house" => "icons/house.svg".into(),
+        "keyboard" => "icons/keyboard.svg".into(),
+        "layers" => "icons/layers.svg".into(),
+        "mic" => "icons/mic.svg".into(),
+        "monitor" => "icons/monitor.svg".into(),
+        "moon" => "icons/moon.svg".into(),
+        "pencil" => "icons/pencil.svg".into(),
+        "plus" => "icons/plus.svg".into(),
+        "power" => "icons/power.svg".into(),
+        "refresh-cw" => "icons/refresh-cw.svg".into(),
+        "rotate-ccw" => "icons/rotate-ccw.svg".into(),
+        "search" => "icons/search.svg".into(),
+        "settings-2" => "icons/settings-2.svg".into(),
+        "shield-check" => "icons/shield-check.svg".into(),
+        "square" => "icons/square.svg".into(),
+        "sun" => "icons/sun.svg".into(),
+        _ => format!("icons/{name}.svg").into(),
+    };
+    svg().path(path).size(px(size)).flex_none()
 }
 pub(super) fn caps(label: &str) -> Div {
     row().gap(px(3.)).children(label.split('+').map(|key| {

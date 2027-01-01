@@ -6,16 +6,16 @@ Dictate into the app you’re using. Press **Ctrl+Alt+K**, speak, and press it a
 
 ## Install
 
-Download [Koeji v0.1.0](https://github.com/Pranab-kr/koeji/releases/tag/v0.1.0) for your platform.
+Download [Koeji v0.1.1](https://github.com/Pranab-kr/koeji/releases/tag/v0.1.1) for your platform.
 
 | Platform | Download | Start |
 | --- | --- | --- |
-| Windows x64 | [Setup.exe](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/koeji-0.1.0-windows-x86_64-setup.exe) | Run the installer, then open Koeji from Start. |
-| Windows x64 portable | [ZIP](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/koeji-0.1.0-windows-x86_64.zip) | Extract the entire archive into a new folder and run `koeji.exe`. Keep all five executables together. |
-| Linux x86_64 | [Portable archive](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/koeji-0.1.0-linux-x86_64.tar.zst) | Extract with `tar --zstd -xf koeji-0.1.0-linux-x86_64.tar.zst`. Open the extracted folder and run `./koeji`. |
-| Arch Linux x86_64 | [Native package](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/koeji-0.1.0-9-x86_64.pkg.tar.zst) | Run `sudo pacman -U ./koeji-0.1.0-9-x86_64.pkg.tar.zst`, then `koeji`. |
+| Windows x64 | [Setup.exe](https://github.com/Pranab-kr/koeji/releases/download/v0.1.1/koeji-0.1.1-windows-x86_64-setup.exe) | Run the installer, then open Koeji from Start. |
+| Windows x64 portable | [ZIP](https://github.com/Pranab-kr/koeji/releases/download/v0.1.1/koeji-0.1.1-windows-x86_64.zip) | Extract the entire archive into a new folder and run `koeji.exe`. Keep all five executables together. |
+| Linux x86_64 | [Portable archive](https://github.com/Pranab-kr/koeji/releases/download/v0.1.1/koeji-0.1.1-linux-x86_64.tar.zst) | Extract with `tar --zstd -xf koeji-0.1.1-linux-x86_64.tar.zst`. Open the extracted folder and run `./koeji`. |
+| Arch Linux x86_64 | [Native package](https://github.com/Pranab-kr/koeji/releases/download/v0.1.1/koeji-0.1.1-1-x86_64.pkg.tar.zst) | Run `sudo pacman -U ./koeji-0.1.1-1-x86_64.pkg.tar.zst`, then `koeji`. |
 
-Windows builds are unsigned and require the Microsoft Visual C++ x64 runtime. Verify downloads against the release’s [SHA256SUMS](https://github.com/Pranab-kr/koeji/releases/download/v0.1.0/SHA256SUMS). See the [upgrade and recovery guide](RELEASE.md) and [Linux desktop setup](https://github.com/Pranab-kr/koeji/blob/v0.1.0/docs/LINUX.md).
+Windows builds are unsigned and require the Microsoft Visual C++ x64 runtime. Verify downloads against the release’s [SHA256SUMS](https://github.com/Pranab-kr/koeji/releases/download/v0.1.1/SHA256SUMS). See the [upgrade and recovery guide](RELEASE.md) and [Linux desktop setup](https://github.com/Pranab-kr/koeji/blob/v0.1.1/docs/LINUX.md).
 
 ## First dictation
 
@@ -69,6 +69,10 @@ Save credentials in Settings or use `koeji --set-key NAME`. Windows uses Credent
 | `Rewrite` | `REWRITE_API_KEY` for compatible chat completions |
 
 For an OpenAI-compatible provider, enter a trusted full endpoint URL for each stage. Use HTTPS, or HTTP only for loopback addresses.
+
+## Update notifications
+
+The desktop app checks GitHub at startup and every 24 hours for a newer stable release with a package for your platform. When one is available, a compact pop-up appears at the bottom left with a **View release ↗** link to the GitHub release page—nothing is auto-downloaded on Windows or Linux. Checks send only the app version to GitHub; recordings, transcripts and provider keys stay out of the request.
 
 ## History and privacy
 

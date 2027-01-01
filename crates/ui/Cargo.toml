@@ -16,6 +16,7 @@ image = {version="0.25", default-features=false, features=["png"]}
 koeji-daemon = {path="../daemon"}
 koeji-cli = {path="../cli"}
 serde_json = "1"
+semver = "1"
 koeji-core.workspace = true
 gpui = "0.3"
 gpui_platform = "0.3"

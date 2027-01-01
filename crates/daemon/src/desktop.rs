@@ -208,7 +208,7 @@ impl App {
             return Ok(());
         }
         let capture = self.recording.take().ok_or(State::MicError)?;
-        let wav = capture.finish()?;
+        let captured = capture.stop()?;
         let mut workers = std::mem::take(&mut self.workers);
         let profile = opt.profile.clone();
 
@@ -218,6 +218,9 @@ impl App {
         self.session.state = State::Transcribing;
         self.job = Some(tokio::spawn(async move {
             let result = async {
+                let wav = tokio::task::spawn_blocking(move || captured.into_wav())
+                    .await
+                    .map_err(|_| State::MicError)??;
                 let audio = &profile.audio;
                 let stage = &profile.rewrite;
                 let raw = if audio.provider == Provider::Local {

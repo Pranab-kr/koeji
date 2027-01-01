@@ -3875,7 +3875,7 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "koeji"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-channel",
  "bzip2",
@@ -3896,6 +3896,7 @@ dependencies = [
  "ksni",
  "raw-window-handle",
  "reqwest",
+ "semver",
  "serde_json",
  "sha2",
  "tar",
@@ -3908,14 +3909,14 @@ dependencies = [
 
 [[package]]
 name = "koeji-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "koeji-core",
 ]
 
 [[package]]
 name = "koeji-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "rusqlite",
@@ -3928,7 +3929,7 @@ dependencies = [
 
 [[package]]
 name = "koeji-daemon"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "atspi-proxies",
  "base64 0.22.1",
@@ -3951,7 +3952,7 @@ dependencies = [
 
 [[package]]
 name = "koeji-rewrite"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "llama-cpp-2",
@@ -3960,7 +3961,7 @@ dependencies = [
 
 [[package]]
 name = "koeji-speech"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "hex",
@@ -9127,7 +9128,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "tar",

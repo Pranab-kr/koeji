@@ -1,5 +1,5 @@
 use super::*;
-use gpui_component::tooltip::Tooltip;
+use gpui_component::{scroll::Scrollbar, tooltip::Tooltip};
 
 fn bar(i: usize, amplitude: f32, pulse: Option<f32>) -> f32 {
     let i = i as f32;
@@ -9,6 +9,115 @@ fn bar(i: usize, amplitude: f32, pulse: Option<f32>) -> f32 {
         0.62 + 0.38 * ((time + i * 0.09) * std::f32::consts::PI / 0.9).cos()
     });
     ((4. + weight * amplitude) * scale) / 100.
+}
+
+pub(super) struct Waveform {
+    recording: bool,
+    busy: bool,
+    level: u8,
+    amplitude: f32,
+    frame: Instant,
+    start: Instant,
+}
+
+impl Waveform {
+    pub(super) fn new() -> Self {
+        let now = Instant::now();
+        Self {
+            recording: false,
+            busy: false,
+            level: 0,
+            amplitude: 88.,
+            frame: now,
+            start: now,
+        }
+    }
+
+    pub(super) fn sync(&mut self, recording: bool, busy: bool, level: u8, cx: &mut Context<Self>) {
+        if self.recording != recording || self.busy != busy || self.level != level {
+            self.recording = recording;
+            self.busy = busy;
+            self.level = level;
+            cx.notify();
+        }
+    }
+}
+
+impl Render for Waveform {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let now = Instant::now();
+        let dt = now.duration_since(self.frame).as_secs_f32().min(0.05);
+        self.frame = now;
+        let target = if self.recording {
+            (f32::from(self.level) * 1.8).min(96.)
+        } else {
+            88.
+        };
+        let pulse = (self.busy && !self.recording && !cx.reduce_motion())
+            .then_some(now.duration_since(self.start).as_secs_f32());
+        if !cx.reduce_motion() && (self.amplitude - target).abs() > 0.1 {
+            self.amplitude = target + (self.amplitude - target) * (-dt / 0.05).exp();
+            w.request_animation_frame();
+        } else {
+            self.amplitude = target;
+        }
+        if pulse.is_some() {
+            w.request_animation_frame();
+        }
+        row()
+            .size_full()
+            .justify_between()
+            .gap_0()
+            .children((0..67).map(|i| {
+                div()
+                    .w(relative(0.0091))
+                    .h(relative(bar(i, self.amplitude, pulse)))
+                    .rounded_full()
+                    .bg(rgb(0xb0c7b7))
+                    .opacity(0.56 * (i as f32 / 29.).min(1.))
+            }))
+    }
+}
+
+#[derive(Default)]
+pub(super) struct InsightsCache {
+    words_today: u64,
+    words_7d: u64,
+    words_364d: u64,
+    active_days: u64,
+    weeks: Vec<Vec<(SharedString, Option<usize>)>>,
+}
+
+impl InsightsCache {
+    pub(super) fn from_grid(grid: &[koeji_core::history::Day]) -> Self {
+        let today = koeji_core::history::today();
+        let words = |days: i64| {
+            grid.iter()
+                .filter(|d| (0..days).contains(&(today - d.date).num_days()))
+                .map(|d| d.words)
+                .sum::<u64>()
+        };
+        let weeks = grid
+            .chunks(7)
+            .map(|week| {
+                week.iter()
+                    .map(|day| {
+                        let level = day.words.checked_ilog10().map(|n| n.min(3) as usize);
+                        let label: SharedString =
+                            format!("{} · {} words", day.date, day.words).into();
+                        (label, level)
+                    })
+                    .collect()
+            })
+            .collect();
+        Self {
+            words_today: words(1),
+            words_7d: words(7),
+            words_364d: words(364),
+            active_days: grid.iter().filter(|d| d.words > 0).count() as u64,
+            weeks,
+        }
+    }
 }
 
 impl Dashboard {
@@ -109,7 +218,7 @@ impl Dashboard {
             )
     }
 
-    pub(super) fn overview(&mut self, compact: bool, w: &mut Window, cx: &mut Cx) -> Div {
+    pub(super) fn overview(&mut self, compact: bool, cx: &mut Cx) -> Div {
         let p = self.palette;
         let status = self.status.unwrap_or_default();
         let recording = status.state == State::Recording;
@@ -120,41 +229,13 @@ impl Dashboard {
             Some(State::Ready) if self.sim => "Sample ready",
             Some(state) => state.label(),
         };
-        let now = Instant::now();
-        let dt = now.duration_since(self.frame).as_secs_f32().min(0.05);
-        self.frame = now;
-        let target = if recording {
-            (f32::from(status.level) * 1.8).min(96.)
-        } else {
-            88.
-        };
-        let pulse = (busy && !recording && !cx.reduce_motion())
-            .then_some(now.duration_since(self.wave_start()).as_secs_f32());
-        if !cx.reduce_motion() && (self.amplitude - target).abs() > 0.1 {
-            self.amplitude = target + (self.amplitude - target) * (-dt / 0.05).exp();
-            w.request_animation_frame();
-        } else {
-            self.amplitude = target;
-        }
-        if pulse.is_some() {
-            w.request_animation_frame();
-        }
-        let wave = row()
+        let wave = div()
             .absolute()
             .right(relative(if compact { -0.08 } else { -0.03 }))
             .top(relative(0.16))
             .w(relative(0.39))
             .h(relative(0.64))
-            .justify_between()
-            .gap_0()
-            .children((0..67).map(|i| {
-                div()
-                    .w(relative(0.0091))
-                    .h(relative(bar(i, self.amplitude, pulse)))
-                    .rounded_full()
-                    .bg(rgb(0xb0c7b7))
-                    .opacity(0.56 * (i as f32 / 29.).min(1.))
-            }));
+            .child(self.waveform.clone());
         let binding = self.session.binding.borrow().label.clone();
         let hint = row()
             .gap(px(5.))
@@ -268,51 +349,165 @@ impl Dashboard {
             .child(self.entries(true, cx))
     }
 
-    fn wave_start(&self) -> Instant {
-        static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
-        *START.get_or_init(|| self.frame)
+    pub(super) fn history(&mut self, w: &mut Window, cx: &mut Cx) -> Div {
+        let search = self
+            .field(
+                "Search history",
+                "Search original and edited text",
+                self.query.clone(),
+                w,
+                cx,
+            )
+            .prefix(icon("search", 18.))
+            .cleanable(true);
+        let body = if self.activity.rows.is_empty() {
+            self.empty_entries(false).into_any_element()
+        } else {
+            let entity = cx.entity();
+            div()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(
+                    list(self.history_list.clone(), move |ix, _, cx| {
+                        entity.update(cx, |this, cx| {
+                            this.activity
+                                .rows
+                                .get(ix)
+                                .map(|e| this.render_entry(ix, e, true, cx).into_any_element())
+                                .unwrap_or_else(|| div().into_any_element())
+                        })
+                    })
+                    .size_full()
+                    .pr(px(14.)),
+                )
+                .child(Scrollbar::vertical(&self.history_list))
+                .into_any_element()
+        };
+        column()
+            .flex_1()
+            .min_h_0()
+            .gap(px(18.))
+            .child(search)
+            .child(body)
     }
 
-    pub(super) fn history(&mut self, w: &mut Window, cx: &mut Cx) -> Div {
-        column()
-            .gap(px(18.))
+    fn empty_entries(&self, recent: bool) -> Div {
+        let p = self.palette;
+        p.card()
+            .min_h(px(145.))
+            .items_center()
+            .justify_center()
+            .gap(px(13.))
+            .text_color(rgb(p.muted))
             .child(
-                self.field(
-                    "Search history",
-                    "Search original and edited text",
-                    self.query.clone(),
-                    w,
-                    cx,
-                )
-                .prefix(icon("search", 18.))
-                .cleanable(true),
+                div()
+                    .p(px(10.))
+                    .rounded(px(13.))
+                    .bg(rgb(p.soft))
+                    .text_color(rgb(p.accent))
+                    .child(icon("file-text", 24.)),
             )
-            .child(self.entries(false, cx))
+            .child(if !recent && !self.query.is_empty() {
+                "No matching transcripts."
+            } else {
+                "Your first dictation will appear here."
+            })
+    }
+
+    fn render_entry(
+        &self,
+        i: usize,
+        e: &koeji_core::history::Entry,
+        virtualized: bool,
+        cx: &Cx,
+    ) -> Div {
+        let p = self.palette;
+        let id = e.id;
+        let key = id as usize;
+        let text = e.text.clone();
+        let raw = e.raw.clone();
+        let expanded = self.expanded.contains(&id);
+        let actions = row()
+            .gap(px(3.))
+            .child(
+                p.link("", "copy", cx, move |s, _, cx| s.copy(text.clone(), cx))
+                    .id(("copy", key))
+                    .tooltip(|w, cx| Tooltip::new("Copy transcript").build(w, cx)),
+            )
+            .child(
+                p.link("", "trash-2", cx, move |s, w, cx| {
+                    s.dialog(Modal::DeleteHistory(id), w, cx)
+                })
+                .id(("delete", key))
+                .tooltip(|w, cx| Tooltip::new("Delete transcript").build(w, cx)),
+            );
+        column()
+            .w_full()
+            .pt(px(14.))
+            .pb(px(18.))
+            .gap(px(6.))
+            .when(i != 0, |d| d.border_t_1().border_color(rgb(p.line)))
+            .child(
+                row()
+                    .justify_between()
+                    .child(p.small(e.details.clone()).flex_1())
+                    .child(actions),
+            )
+            .child(e.text.clone())
+            .when(e.raw != e.text, |d| {
+                d.child(
+                    row().child(
+                        p.link(
+                            "Original transcript",
+                            if expanded {
+                                "chevron-down"
+                            } else {
+                                "chevron-right"
+                            },
+                            cx,
+                            move |s, _, _| {
+                                if !s.expanded.remove(&id) {
+                                    s.expanded.insert(id);
+                                }
+                                if virtualized {
+                                    s.history_list.remeasure_items(i..i + 1);
+                                }
+                            },
+                        )
+                        .id(("raw", key)),
+                    ),
+                )
+                .when(expanded, |d| {
+                    let raw_copy = raw.clone();
+                    d.child(
+                        row()
+                            .items_start()
+                            .gap(px(8.))
+                            .rounded(px(10.))
+                            .bg(rgb(p.soft))
+                            .px(px(12.))
+                            .py(px(10.))
+                            .child(div().flex_1().min_w_0().text_color(rgb(p.muted)).child(raw))
+                            .child(
+                                p.link("", "copy", cx, move |s, _, cx| {
+                                    s.copy_with(raw_copy.clone(), "Copied original", cx)
+                                })
+                                .id(("copy-raw", key))
+                                .aria_label("Copy original transcript")
+                                .tooltip(|w, cx| {
+                                    Tooltip::new("Copy original transcript").build(w, cx)
+                                }),
+                            ),
+                    )
+                })
+            })
     }
 
     fn entries(&self, recent: bool, cx: &Cx) -> Div {
-        let p = self.palette;
         if self.activity.rows.is_empty() {
-            return p
-                .card()
-                .min_h(px(145.))
-                .items_center()
-                .justify_center()
-                .gap(px(13.))
-                .text_color(rgb(p.muted))
-                .child(
-                    div()
-                        .p(px(10.))
-                        .rounded(px(13.))
-                        .bg(rgb(p.soft))
-                        .text_color(rgb(p.accent))
-                        .child(icon("file-text", 24.)),
-                )
-                .child(if !recent && !self.query.is_empty() {
-                    "No matching transcripts."
-                } else {
-                    "Your first dictation will appear here."
-                });
+            return self.empty_entries(recent);
         }
         column().children(
             self.activity
@@ -320,97 +515,32 @@ impl Dashboard {
                 .iter()
                 .take(if recent { 6 } else { usize::MAX })
                 .enumerate()
-                .map(|(i, e)| {
-                    let id = e.id;
-                    let text = e.text.clone();
-                    let expanded = self.expanded.contains(&id);
-                    let actions = row()
-                        .gap(px(3.))
-                        .child(
-                            p.link("", "copy", cx, move |s, _, cx| s.copy(text.clone(), cx))
-                                .id(("copy", i))
-                                .tooltip(|w, cx| Tooltip::new("Copy transcript").build(w, cx)),
-                        )
-                        .child(
-                            p.link("", "trash-2", cx, move |s, w, cx| {
-                                s.dialog(Modal::DeleteHistory(id), w, cx)
-                            })
-                            .id(("delete", i))
-                            .tooltip(|w, cx| Tooltip::new("Delete transcript").build(w, cx)),
-                        );
-                    column()
-                        .pt(px(14.))
-                        .pb(px(18.))
-                        .gap(px(6.))
-                        .when(i != 0, |d| d.border_t_1().border_color(rgb(p.line)))
-                        .child(
-                            row()
-                                .justify_between()
-                                .child(p.small(e.details.clone()).flex_1())
-                                .child(actions),
-                        )
-                        .child(e.text.clone())
-                        .when(e.raw != e.text, |d| {
-                            d.child(
-                                row().child(
-                                    p.link(
-                                        "Original transcript",
-                                        if expanded {
-                                            "chevron-down"
-                                        } else {
-                                            "chevron-right"
-                                        },
-                                        cx,
-                                        move |s, _, _| {
-                                            if !s.expanded.remove(&id) {
-                                                s.expanded.insert(id);
-                                            }
-                                        },
-                                    )
-                                    .id(("raw", i)),
-                                ),
-                            )
-                            .when(expanded, |d| {
-                                d.child(div().text_color(rgb(p.muted)).child(e.raw.clone()))
-                            })
-                        })
-                }),
+                .map(|(i, e)| self.render_entry(i, e, false, cx)),
         )
     }
 
     pub(super) fn insights(&self, _: &Cx) -> Div {
         let p = self.palette;
-        let grid = &self.activity.grid;
-        let today = koeji_core::history::today();
-        let words = |days: i64| {
-            grid.iter()
-                .filter(|d| (0..days).contains(&(today - d.date).num_days()))
-                .map(|d| d.words)
-                .sum::<u64>()
-        };
+        let cache = &self.insights_cache;
         let metrics = [
-            ("Words today", words(1)),
-            ("Last 7 days", words(7)),
-            (
-                "Active days",
-                grid.iter().filter(|d| d.words > 0).count() as u64,
-            ),
+            ("Words today", cache.words_today),
+            ("Last 7 days", cache.words_7d),
+            ("Active days", cache.active_days),
         ];
+        let empty_color = if p.dark { 0x343734 } else { p.side };
         let heatmap = row()
             .gap(px(3.))
             .my(px(22.))
-            .children(grid.chunks(7).map(|week| {
+            .children(cache.weeks.iter().map(|week| {
                 column()
                     .flex_1()
                     .gap(px(3.))
-                    .children(week.iter().map(|day| {
-                        let level = day.words.checked_ilog10().map(|n| n.min(3) as usize);
-                        let color = level.map_or(if p.dark { 0x343734 } else { p.side }, |n| {
-                            [0xa6d2af, 0x69b588, 0x358360, 0x135638][n]
-                        });
-                        let label = format!("{} · {} words", day.date, day.words);
+                    .children(week.iter().map(|(label, level)| {
+                        let color = level
+                            .map_or(empty_color, |n| [0xa6d2af, 0x69b588, 0x358360, 0x135638][n]);
+                        let label = label.clone();
                         div()
-                            .id(SharedString::from(label.clone()))
+                            .id(label.clone())
                             .w_full()
                             .aspect_ratio(1.)
                             .rounded(px(2.))
@@ -432,7 +562,7 @@ impl Dashboard {
                         row()
                             .justify_between()
                             .child(title("Dictation activity", 17.))
-                            .child(format!("{} words", words(364))),
+                            .child(format!("{} words", cache.words_364d)),
                     )
                     .child(heatmap)
                     .child(
@@ -452,15 +582,22 @@ impl Dashboard {
             )
     }
 
+    pub(super) fn sync_rules(&mut self) {
+        self.compiled_rules = serde_json::to_string(&self.config.rules)
+            .map_err(|e| e.to_string())
+            .and_then(|json| Rules::parse(&json));
+    }
+
     pub(super) fn update_preview(&mut self, cx: &App) {
         let text = self
             .fields
             .get("Test phrase")
             .map(|f| f.read(cx).value())
             .unwrap_or_default();
-        self.preview = Rules::parse(&serde_json::to_string(&self.config.rules).unwrap())
-            .map(|r| r.expand(&text).text)
-            .unwrap_or_else(|e| e);
+        self.preview = match &self.compiled_rules {
+            Ok(rules) => rules.expand(&text).text,
+            Err(e) => e.clone(),
+        };
     }
 
     pub(super) fn vocabulary(&mut self, w: &mut Window, cx: &mut Cx) -> Div {

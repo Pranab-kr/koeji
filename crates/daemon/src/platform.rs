@@ -148,7 +148,29 @@ pub fn target() -> Option<Target> {
 }
 
 pub fn capture_target() -> Option<Target> {
-    target().filter(|dest| editable_target(*dest))
+    resolve_editor(target()?, target, editable_target)
+}
+
+fn resolve_editor(
+    initial: Target,
+    mut refresh: impl FnMut() -> Option<Target>,
+    editable: impl Fn(Target) -> Option<bool>,
+) -> Option<Target> {
+    // UI Automation can initially expose only the host pane of a cold editor.
+    // Retry discovery only, never a paste that may already have been delivered.
+    let mut current = initial;
+    for delay in [25, 50, 75] {
+        if let Some(accepted) = editable(current) {
+            return accepted.then_some(current);
+        }
+        std::thread::sleep(Duration::from_millis(delay));
+        let next = refresh()?;
+        if next.window != current.window || (current.focus != 0 && next.focus != current.focus) {
+            return None;
+        }
+        current = next;
+    }
+    editable(current)?.then_some(current)
 }
 
 pub fn same_target(a: Option<Target>, b: Option<Target>) -> bool {
@@ -158,8 +180,8 @@ pub fn same_target(a: Option<Target>, b: Option<Target>) -> bool {
     )
 }
 
-fn same_focus(dest: Target) -> bool {
-    same_target(Some(dest), target())
+fn current_focus(dest: Target) -> Option<Target> {
+    target().filter(|t| t.window == dest.window && t.focus == dest.focus)
 }
 
 pub fn copy(text: &str) -> bool {
@@ -185,10 +207,14 @@ fn is_shell_surface(class: &str) -> bool {
 
 // A successful SendInput call says nothing about whether the control accepts text.
 // Prefer the focused accessibility element over a possibly stale window caret.
-fn editable_target(dest: Target) -> bool {
+// None means the editor could not yet be identified. Explicit denials are final.
+fn editable_target(dest: Target) -> Option<bool> {
     use windows::Win32::{System::Com::*, UI::Accessibility::*};
-    if is_shell_surface(&window_class(dest.window as HWND)) || dest.focus == 0 {
-        return false;
+    if is_shell_surface(&window_class(dest.window as HWND)) {
+        return Some(false);
+    }
+    if dest.focus == 0 {
+        return None;
     }
     let terminal = paste_shortcut(dest) != PasteShortcut::CtrlV
         || window_class(dest.window as HWND) == "ConsoleWindowClass";
@@ -199,18 +225,18 @@ fn editable_target(dest: Target) -> bool {
             CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()
         };
     }
-    let check = |automation: &IUIAutomation| -> windows::core::Result<bool> {
+    let check = |automation: &IUIAutomation| -> windows::core::Result<Option<bool>> {
         unsafe {
             let focused = automation.GetFocusedElement()?;
             if focused.CurrentIsPassword()?.as_bool() || !focused.CurrentIsEnabled()?.as_bool() {
-                return Ok(false);
+                return Ok(Some(false));
             }
             let kind = focused.CurrentControlType()?;
             if let Ok(value) =
                 focused.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
             {
                 if value.CurrentIsReadOnly()?.as_bool() {
-                    return Ok(false);
+                    return Ok(Some(false));
                 }
                 return Ok([
                     UIA_EditControlTypeId,
@@ -218,15 +244,13 @@ fn editable_target(dest: Target) -> bool {
                     UIA_ComboBoxControlTypeId,
                     UIA_CustomControlTypeId,
                 ]
-                .contains(&kind));
+                .contains(&kind)
+                .then_some(true));
             }
-            if terminal {
-                return Ok(true);
+            if terminal || kind == UIA_EditControlTypeId {
+                return Ok(Some(true));
             }
-            if kind == UIA_EditControlTypeId {
-                return Ok(true);
-            }
-            Ok(native_caret
+            Ok((native_caret
                 && [
                     UIA_CustomControlTypeId,
                     UIA_PaneControlTypeId,
@@ -234,13 +258,14 @@ fn editable_target(dest: Target) -> bool {
                     UIA_WindowControlTypeId,
                 ]
                 .contains(&kind))
+            .then_some(true))
         }
     };
     AUTOMATION.with(|client| {
         client
             .as_ref()
             .and_then(|c| check(c).ok())
-            .unwrap_or(native_caret || terminal)
+            .unwrap_or((native_caret || terminal).then_some(true))
     })
 }
 
@@ -454,25 +479,27 @@ pub fn paste(text: &str, expected: Option<Target>, _explicit: bool) -> bool {
         eprintln!("Paste skipped: no original target");
         return false;
     };
-    if !same_focus(dest) {
+    let Some(current) = current_focus(dest) else {
         eprintln!("Paste skipped: foreground window changed");
         return false;
-    }
+    };
     if window_is_elevated(dest.window as HWND) {
         eprintln!("Paste skipped: target window is elevated (Administrator)");
         return false;
     }
-    if !editable_target(dest) {
+    let Some(dest) = resolve_editor(current, target, editable_target) else {
         eprintln!("Paste skipped: focused control is not editable");
         return false;
-    }
+    };
     let shortcut = paste_shortcut(dest);
     clipboard_paste(
         text,
-        || same_focus(dest),
+        || current_focus(dest).is_some(),
         || {
             wait_and_clear_modifiers(shortcut);
-            same_focus(dest) && editable_target(dest) && same_focus(dest) && send_paste(shortcut)
+            current_focus(dest).and_then(editable_target) == Some(true)
+                && current_focus(dest).is_some()
+                && send_paste(shortcut)
         },
     )
 }
@@ -729,6 +756,37 @@ fn sends_one_paste_chord_instead_of_typing() {
     assert!(is_shell_surface("Progman"));
     assert!(is_shell_surface("Shell_TrayWnd"));
     assert!(!is_shell_surface("Chrome_WidgetWin_1"));
+}
+
+#[test]
+fn editor_can_become_ready_after_the_first_focus_query() {
+    let initial = Target {
+        window: 1,
+        focus: 2,
+        caret: 0,
+    };
+    let ready = Target {
+        caret: 2,
+        ..initial
+    };
+    assert_eq!(
+        resolve_editor(initial, || Some(ready), |t| (t.caret == 2).then_some(true)),
+        Some(ready)
+    );
+    let other = Target {
+        focus: 3,
+        caret: 3,
+        ..initial
+    };
+    assert_eq!(
+        resolve_editor(initial, || Some(other), |t| (t.caret != 0).then_some(true)),
+        None
+    );
+    assert_eq!(resolve_editor(initial, || None, |_| None), None);
+    assert_eq!(
+        resolve_editor(initial, || panic!("denied"), |_| Some(false)),
+        None
+    );
 }
 
 #[test]

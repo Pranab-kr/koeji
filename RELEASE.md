@@ -1,13 +1,13 @@
-# Koeji v0.1.0
+# Koeji v0.1.1
 
 ## Install and verify
 
-Use the [official release](https://github.com/Pranab-kr/koeji/releases/tag/v0.1.0) for the Windows x64 installer, Windows portable ZIP, Linux x86_64 archive and native Arch package. Model weights download separately from Settings.
+Use the [official release](https://github.com/Pranab-kr/koeji/releases/tag/v0.1.1) for the Windows x64 installer, Windows portable ZIP, Linux x86_64 archive and native Arch package. Model weights download separately from Settings.
 
-1. Download the package and `SHA256SUMS` from the same release. In PowerShell, run `Get-FileHash .\koeji-0.1.0-windows-x86_64-setup.exe -Algorithm SHA256` and compare it with the matching line. On Linux, run `sha256sum --ignore-missing -c SHA256SUMS` from the download folder.
+1. Download the package and `SHA256SUMS` from the same release. In PowerShell, run `Get-FileHash .\koeji-0.1.1-windows-x86_64-setup.exe -Algorithm SHA256` and compare it with the matching line. On Linux, run `sha256sum --ignore-missing -c SHA256SUMS` from the download folder.
 2. Quit any running copy from the tray, including a portable copy or standalone daemon. Back up the data directory before upgrading.
 3. On Windows, run the installer for your account or extract the **entire** portable ZIP to a new directory. The application and installer are unsigned. Install the [Microsoft Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe) if required.
-4. On Linux, extract with `tar --zstd -xf koeji-0.1.0-linux-x86_64.tar.zst` or install the native Arch package with `sudo pacman -U ./koeji-0.1.0-9-x86_64.pkg.tar.zst`. See the [Linux setup guide](https://github.com/Pranab-kr/koeji/blob/v0.1.0/docs/LINUX.md) for desktop dependencies.
+4. On Linux, extract with `tar --zstd -xf koeji-0.1.1-linux-x86_64.tar.zst` or install the native Arch package with `sudo pacman -U ./koeji-0.1.1-1-x86_64.pkg.tar.zst`. See the [Linux setup guide](https://github.com/Pranab-kr/koeji/blob/v0.1.1/docs/LINUX.md) for desktop dependencies.
 
 Open Koeji from the Start menu or launch the extracted executable. On first launch, choose **Local** or **Cloud**, configure transcription, then choose **Raw** or a post-processing model. Finish setup while online if you need to download models. Existing users can change these choices in **Settings → Transcription** and **Settings → Rewrite**. Focus an editor and use **Ctrl+Alt+K** on Windows or X11. On Wayland configure your compositor shortcut in **Settings → Recording**.
 
@@ -27,7 +27,7 @@ Open Koeji from the Start menu or launch the extracted executable. On first laun
 
 ## Build and package
 
-Install stable Rust, CMake, Clang and libclang. Linux build dependencies are in the [Linux guide](https://github.com/Pranab-kr/koeji/blob/v0.1.0/docs/LINUX.md). Windows needs Visual Studio C++ Build Tools, the Windows SDK, the Vulkan SDK, Ninja and Inno Setup 6.3 or newer.
+Install stable Rust, CMake, Clang and libclang. Linux build dependencies are in the [Linux guide](https://github.com/Pranab-kr/koeji/blob/v0.1.1/docs/LINUX.md). Windows needs Visual Studio C++ Build Tools, the Windows SDK, the Vulkan SDK, Ninja and Inno Setup 6.3 or newer.
 
 Run these commands from the workspace root on Linux.
 
@@ -36,6 +36,6 @@ cargo build --workspace --release --locked --bins --example smoke
 target/release/xtask package linux
 ```
 
-On Windows run `.\packaging\windows\build.ps1` in PowerShell. It builds the portable ZIP and packages its contents into the installer. The script defaults to Ninja. For direct Cargo builds, set `$env:CMAKE_GENERATOR = 'Ninja'` first. If switching from MSBuild, clear the old native builds once with `cargo clean -p whisper-rs-sys -p llama-cpp-sys-2`. Output goes to `dist/`. The [verification guide](https://github.com/Pranab-kr/koeji/blob/v0.1.0/docs/TESTING.md) describes the PR, tag and Arch checks.
+On Windows run `.\packaging\windows\build.ps1` in PowerShell. It builds the portable ZIP and packages its contents into the installer. The script defaults to Ninja. For direct Cargo builds, set `$env:CMAKE_GENERATOR = 'Ninja'` first. If switching from MSBuild, clear the old native builds once with `cargo clean -p whisper-rs-sys -p llama-cpp-sys-2`. Output goes to `dist/`. The [verification guide](https://github.com/Pranab-kr/koeji/blob/v0.1.1/docs/TESTING.md) describes the PR, tag and Arch checks.
 
 For a release, match the Git tag to the workspace version and increase the Arch package revision when reusing a package version. Verify the merged commit and its checks. Publish the tested installer, portable ZIP, Linux archive and native Arch package with their SHA-256 checksums. The alternative `koeji-bin` package verifies portable compatibility on Arch and is excluded from the release.

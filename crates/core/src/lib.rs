@@ -137,7 +137,7 @@ impl State {
             MissingKey => "Set transcription provider key",
             MicError => "Check microphone access or device",
             Empty => "No speech detected",
-            Limit => "Recording limit reached (2 min)",
+            Limit => "Recording limit reached (6 min)",
             Unauthorized => "Check your Provider key",
             RateLimited => "Provider rate limit • try later",
             Timeout => "Provider timed out",

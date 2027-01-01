@@ -7,6 +7,9 @@ use std::sync::{
     atomic::{AtomicBool, Ordering::Relaxed},
 };
 
+const MAX_RECORDING_SECS: usize = 360;
+const TARGET_RATE: u32 = 16_000;
+
 pub fn list() -> Result<(), Box<dyn std::error::Error>> {
     for device in cpal::default_host().input_devices()? {
         println!("{}", device.name()?);
@@ -28,6 +31,17 @@ pub struct Recording {
     rate: u32,
     started: std::time::Instant,
 }
+pub struct Captured {
+    samples: Vec<i16>,
+    rate: u32,
+}
+
+impl Captured {
+    pub fn into_wav(self) -> Result<Vec<u8>, State> {
+        wav(&self.samples, self.rate)
+    }
+}
+
 impl Recording {
     pub fn open(name: Option<&str>) -> Result<Self, State> {
         let host = cpal::default_host();
@@ -76,20 +90,30 @@ impl Recording {
     pub fn error(&self) -> Option<State> {
         if self.data.failed.load(Relaxed) {
             Some(State::MicError)
-        } else if self.data.full.load(Relaxed) || self.started.elapsed().as_secs() >= 120 {
+        } else if self.data.full.load(Relaxed)
+            || self.started.elapsed().as_secs() >= MAX_RECORDING_SECS as u64
+        {
             Some(State::Limit)
         } else {
             None
         }
     }
-    pub fn finish(mut self) -> Result<Vec<u8>, State> {
+    pub fn stop(mut self) -> Result<Captured, State> {
         drop(self.stream);
         if self.data.failed.load(Relaxed) {
             return Err(State::MicError);
         }
-        let data = self.data.pcm.lock().map_err(|_| State::MicError)?;
+        let mut data = self.data.pcm.lock().map_err(|_| State::MicError)?;
         self.speech.feed(&data[self.analyzed..], self.rate);
-        self.speech.encode(&data, self.rate)
+        if !self.speech.heard || data.len() < self.rate as usize / 5 || data.iter().all(|s| *s == 0)
+        {
+            return Err(State::Empty);
+        }
+        let samples = std::mem::take(&mut *data);
+        Ok(Captured {
+            samples,
+            rate: self.rate,
+        })
     }
 }
 
@@ -102,7 +126,7 @@ where
     f32: FromSample<T>,
 {
     let channels = config.channels as usize;
-    let max = config.sample_rate.0 as usize * 120;
+    let max = config.sample_rate.0 as usize * MAX_RECORDING_SECS;
     let errors = data.clone();
     device
         .build_input_stream(
@@ -127,8 +151,9 @@ where
         .map_err(|_| State::MicError)
 }
 
-// The detector sees 16 ms mono frames at 16 kHz. Keep the original PCM for
-// transcription. Carry fractional samples between callbacks (e.g. 44.1 kHz).
+// The detector sees 16 ms mono frames at 16 kHz. Captured audio is resampled to
+// 16 kHz mono PCM16 when encoding the WAV so long recordings stay compact without
+// losing speech recognition accuracy. Carry fractional samples between callbacks (e.g. 44.1 kHz).
 #[derive(Default)]
 struct Speech {
     detector: earshot::Detector,
@@ -186,6 +211,7 @@ impl Speech {
         let release = (u16::from(self.level) * 3 / 4) as u8;
         self.level = target.max(release);
     }
+    #[cfg(test)]
     fn encode(&self, samples: &[i16], rate: u32) -> Result<Vec<u8>, State> {
         if !self.heard {
             return Err(State::Empty);
@@ -258,11 +284,64 @@ fn meter_stops_in_pauses_but_keeps_a_short_spoken_word() {
     assert!(speech.heard);
 }
 
+// Polyphase Kaiser-windowed sinc resampler (10 lobes, beta 5) to 16 kHz mono.
+fn resample_to_16k(input: &[i16], rate: u32) -> Vec<i16> {
+    let out_rate = TARGET_RATE as usize;
+    let in_rate = rate as usize;
+    if in_rate == out_rate {
+        return input.to_vec();
+    }
+    let (mut a, mut b) = (in_rate, out_rate);
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    let (up, down) = (out_rate / a, in_rate / a);
+    let scale = up.max(down);
+    let radius = 10 * scale;
+    let raw_taps: Vec<f64> = (0..=radius)
+        .map(|i| {
+            if i == 0 {
+                return 1.;
+            }
+            let x = i as f64 / scale as f64;
+            let angle = x * std::f64::consts::PI;
+            angle.sin() / angle * bessel_i0(5. * (1. - (x / 10.).powi(2)).sqrt()) / bessel_i0(5.)
+        })
+        .collect();
+    let gain = up as f64 / (2. * raw_taps.iter().sum::<f64>() - 1.);
+    let taps: Vec<f32> = raw_taps.into_iter().map(|t| (t * gain) as f32).collect();
+    let out_len = (input.len() * up).div_ceil(down);
+    let mut output = Vec::with_capacity(out_len);
+    for n in 0..out_len {
+        let center = n * down;
+        let first = center.saturating_sub(radius).div_ceil(up);
+        let end = ((center + radius) / up + 1).min(input.len());
+        let sum: f32 = (first..end)
+            .map(|i| f32::from(input[i]) * taps[center.abs_diff(i * up)])
+            .sum();
+        output.push(sum.round().clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16);
+    }
+    output
+}
+
+fn bessel_i0(x: f64) -> f64 {
+    let (mut sum, mut term) = (1., 1.);
+    for k in 1..18 {
+        term *= (x / (2. * k as f64)).powi(2);
+        sum += term;
+    }
+    sum
+}
+
 fn wav(samples: &[i16], rate: u32) -> Result<Vec<u8>, State> {
     if samples.len() < rate as usize / 5 || samples.iter().all(|s| *s == 0) {
         return Err(State::Empty);
     }
-    let len = samples.len() as u32 * 2;
+    let resampled = resample_to_16k(samples, rate);
+    if resampled.is_empty() || resampled.iter().all(|s| *s == 0) {
+        return Err(State::Empty);
+    }
+    let len = resampled.len() as u32 * 2;
     let mut bytes = Vec::with_capacity(44 + len as usize);
     bytes.extend(b"RIFF");
     bytes.extend((36 + len).to_le_bytes());
@@ -270,13 +349,13 @@ fn wav(samples: &[i16], rate: u32) -> Result<Vec<u8>, State> {
     bytes.extend(16u32.to_le_bytes());
     bytes.extend(1u16.to_le_bytes());
     bytes.extend(1u16.to_le_bytes());
-    bytes.extend(rate.to_le_bytes());
-    bytes.extend((rate * 2).to_le_bytes());
+    bytes.extend(TARGET_RATE.to_le_bytes());
+    bytes.extend((TARGET_RATE * 2).to_le_bytes());
     bytes.extend(2u16.to_le_bytes());
     bytes.extend(16u16.to_le_bytes());
     bytes.extend(b"data");
     bytes.extend(len.to_le_bytes());
-    for sample in samples {
+    for sample in resampled {
         bytes.extend(sample.to_le_bytes())
     }
     Ok(bytes)
@@ -290,6 +369,26 @@ fn wav_header_and_empty_audio() {
     assert_eq!(data.len(), 6444);
     assert_eq!(&data[24..28], &16000u32.to_le_bytes());
     assert_eq!(&data[40..44], &6400u32.to_le_bytes());
+}
+
+#[test]
+fn wav_resamples_to_16khz_and_six_minutes_fits_provider_caps() {
+    for rate in [8000u32, 16000, 44100, 48000, 96000] {
+        let input = vec![10_000i16; rate as usize];
+        let data = wav(&input, rate).unwrap();
+        assert_eq!(&data[24..28], &16000u32.to_le_bytes());
+        assert_eq!(data.len(), 44 + 16000 * 2);
+        let mid = i16::from_le_bytes([data[44 + 16000], data[44 + 16001]]);
+        assert!((mid - 10_000).abs() <= 20, "rate={rate}, mid={mid}");
+    }
+    // Nyquist alternating signal at 48 kHz should be strongly attenuated at 16 kHz.
+    let alias: Vec<i16> = [16_000i16, -16_000].repeat(24_000);
+    let out = resample_to_16k(&alias, 48_000);
+    assert!(out[100..15_900].iter().all(|&s| s.abs() < 20));
+    // Six minutes of 16 kHz mono PCM16 fits under Gemini's 14.9 MB inline cap.
+    let max_wav_bytes = 44 + (TARGET_RATE as usize) * MAX_RECORDING_SECS * 2;
+    assert_eq!(max_wav_bytes, 11_520_044);
+    assert!(max_wav_bytes < 14_900_000);
 }
 
 #[test]
